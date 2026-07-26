@@ -301,6 +301,19 @@
     content:'';
   }
 
+  .nav-item{position:relative;}
+  .nav-badge{
+    margin-left:auto;
+    background:var(--accent);
+    color:#151108;
+    font-size:10px;
+    font-weight:700;
+    line-height:1;
+    padding:3px 6px;
+    border-radius:20px;
+    font-family:var(--font-mono);
+  }
+
   .sidebar-foot{
     margin-top:auto;
     padding-top:16px;
@@ -588,6 +601,15 @@
   .plan-opt .plan-opt-quota{font-family:var(--font-mono); font-size:11px; color:var(--text-dim); margin-top:3px;}
   .plan-opt.selected .plan-opt-quota{color:var(--accent);}
 
+  .req-check{
+    display:flex; align-items:flex-start; gap:10px;
+    padding:12px 14px; background:var(--bg); border:1px solid var(--border);
+    border-radius:var(--radius-sm); margin-bottom:10px; cursor:pointer;
+  }
+  .req-check input{margin-top:2px; flex-shrink:0;}
+  .req-check-label{font-size:12.5px; line-height:1.5; color:var(--text-muted);}
+  .req-check-label b{color:var(--text); font-weight:600;}
+
   .apikey-box{
     background:var(--bg);
     border:1px solid var(--border);
@@ -775,6 +797,11 @@
         <svg viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="9" y="9" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/></svg>
         Companies
       </button>
+      <button class="nav-item" data-page="applications">
+        <svg viewBox="0 0 16 16" fill="none"><path d="M8 2L3 5v6l5 3 5-3V5L8 2z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M6 7.5l1.5 1.5L10.5 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Applications
+        <span class="nav-badge hidden" id="applicationsBadge">0</span>
+      </button>
     </div>
 
     <div class="sidebar-foot">
@@ -885,6 +912,66 @@
       </div>
     </section>
 
+    <!-- ===== APPLICATIONS PAGE ===== -->
+    <section class="page" id="page-applications">
+      <div class="page-head">
+        <div>
+          <div class="page-title">Applications</div>
+          <div class="page-sub">Signup requests submitted from the client dashboard. Approve to provision a workspace, or reject with a reason.</div>
+        </div>
+      </div>
+
+      <div class="stat-grid" style="grid-template-columns:repeat(3,1fr);">
+        <div class="stat-card">
+          <div class="stat-label">Pending review</div>
+          <div class="stat-value accent" id="statAppPending">—</div>
+          <div class="stat-delta">awaiting a decision</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Approved</div>
+          <div class="stat-value" id="statAppApproved">—</div>
+          <div class="stat-delta">onboarded from an application</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Rejected</div>
+          <div class="stat-value" id="statAppRejected">—</div>
+          <div class="stat-delta">did not meet requirements</div>
+        </div>
+      </div>
+
+      <div class="section-bar">
+        <div class="search-wrap">
+          <svg viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.3"/><path d="M11 11L14.5 14.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+          <input type="text" id="applicationSearch" placeholder="Search applicants…">
+        </div>
+        <div class="filter-chips" id="appStatusFilterChips">
+          <button class="chip active" data-status="pending">Pending</button>
+          <button class="chip" data-status="approved">Approved</button>
+          <button class="chip" data-status="rejected">Rejected</button>
+          <button class="chip" data-status="all">All</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Applicant</th>
+              <th>Requested plan</th>
+              <th>Status</th>
+              <th>Submitted</th>
+            </tr>
+          </thead>
+          <tbody id="applicationTableBody"></tbody>
+        </table>
+      </div>
+      <div id="applicationsEmpty" class="empty-state hidden">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M8 4L4 7v10l8 5 8-5V7l-8-3z" stroke="currentColor" stroke-width="1.3"/></svg>
+        <h3>No applications</h3>
+        <p>Once the client dashboard is live, signup requests will land here for review.</p>
+      </div>
+    </section>
+
   </main>
 </div>
 
@@ -912,6 +999,25 @@
        lastSeenAt: firebase.firestore.FieldValue.serverTimestamp()
      });
    on every authenticated request for the badges to reflect reality.
+
+   NOTE on applications:
+   The client dashboard (not built yet) is expected to write signup
+   requests into an `applications` collection for this console to
+   review. Each doc should look like:
+     {
+       companyName:   string,
+       contactName:   string,
+       contactEmail:  string,
+       requestedPlan: 'starter' | 'growth' | 'scale' | 'custom',
+       useCase:       string | null,   // why they want Silo
+       status:        'pending',       // client always writes 'pending'
+       submittedAt:   serverTimestamp()
+     }
+   This console owns the status transitions from there (pending ->
+   approved / rejected) and, on approval, creates the matching doc in
+   `companies` and stamps `companyId` back onto the application. The
+   client dashboard should poll/read its own application doc to know
+   when it's been approved and can start managing its workspace.
    ============================================================ */
 
 // ---------- Firebase config ----------
@@ -958,6 +1064,12 @@ let companiesCache = [];       // live Firestore data
 let unsubscribeCompanies = null;
 let currentPage = 'overview';
 let activeStatusFilter = 'all';
+let applicationsCache = [];    // live Firestore data (client signup requests)
+let unsubscribeApplications = null;
+let activeAppStatusFilter = 'pending';
+let appSearchQuery = '';
+let openApplicationId = null;
+let approveDraft = null;       // { applicationId, plan }
 let searchQuery = '';
 let selectedPlanKey = 'starter';
 let openCompanyId = null;      // company shown in slide-over
@@ -1142,6 +1254,7 @@ auth.onAuthStateChanged(async (user) => {
     document.getElementById('operatorInitial').textContent = initials(user.email.split('@')[0]);
     showApp();
     startCompaniesListener();
+    startApplicationsListener();
   } catch (err) {
     console.error(err);
     loginError.textContent = 'Could not verify operator access. Check your connection.';
@@ -1157,6 +1270,8 @@ function showLogin() {
   loginSubmitBtn.textContent = 'Sign in';
   if (unsubscribeCompanies) { unsubscribeCompanies(); unsubscribeCompanies = null; }
   companiesCache = [];
+  if (unsubscribeApplications) { unsubscribeApplications(); unsubscribeApplications = null; }
+  applicationsCache = [];
 }
 
 function showApp() {
@@ -1205,6 +1320,24 @@ function renderAll() {
 setInterval(() => {
   if (companiesCache.length && !document.hidden) renderAll();
 }, 30000);
+
+// ---------- Firestore: applications listener ----------
+function startApplicationsListener() {
+  if (unsubscribeApplications) unsubscribeApplications();
+  unsubscribeApplications = db.collection('applications')
+    .orderBy('submittedAt', 'desc')
+    .onSnapshot(
+      (snap) => {
+        applicationsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderApplications();
+        if (openApplicationId) renderApplicationSlideover();
+      },
+      (err) => {
+        console.error('applications listener error', err);
+        toast('Could not load applications. Check your connection.', true);
+      }
+    );
+}
 
 // ---------- Stats ----------
 function renderStats() {
@@ -1303,6 +1436,281 @@ function escapeHtml(str) {
   const div = document.createElement('div');
   div.textContent = str ?? '';
   return div.innerHTML;
+}
+
+// ---------- Applications ----------
+function renderApplications() {
+  const pending = applicationsCache.filter(a => a.status === 'pending').length;
+  const approved = applicationsCache.filter(a => a.status === 'approved').length;
+  const rejected = applicationsCache.filter(a => a.status === 'rejected').length;
+
+  document.getElementById('statAppPending').textContent = pending;
+  document.getElementById('statAppApproved').textContent = approved;
+  document.getElementById('statAppRejected').textContent = rejected;
+
+  const badge = document.getElementById('applicationsBadge');
+  badge.textContent = pending;
+  badge.classList.toggle('hidden', pending === 0);
+
+  renderApplicationTable();
+}
+
+function getFilteredApplications() {
+  return applicationsCache.filter(a => {
+    if (activeAppStatusFilter !== 'all' && a.status !== activeAppStatusFilter) return false;
+    if (appSearchQuery && !(`${a.companyName} ${a.contactName} ${a.contactEmail}`.toLowerCase().includes(appSearchQuery.toLowerCase()))) return false;
+    return true;
+  });
+}
+
+function renderApplicationTable() {
+  const tbody = document.getElementById('applicationTableBody');
+  const empty = document.getElementById('applicationsEmpty');
+  const rows = getFilteredApplications();
+
+  if (rows.length === 0) {
+    tbody.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+
+  tbody.innerHTML = rows.map(a => `
+    <tr onclick="openApplicationDetail('${a.id}')">
+      <td>
+        <div class="td-company">
+          <div>
+            <div class="td-company-name">${escapeHtml(a.companyName || 'Untitled applicant')}</div>
+            <div class="td-company-email">${escapeHtml(a.contactName ? a.contactName + ' · ' : '')}${escapeHtml(a.contactEmail || '')}</div>
+          </div>
+        </div>
+      </td>
+      <td>${PLANS[a.requestedPlan]?.label || a.requestedPlan || '—'}</td>
+      <td><span class="status-pill ${a.status === 'pending' ? 'pending' : a.status === 'approved' ? 'active' : 'suspended'}">${a.status}</span></td>
+      <td class="mono" style="color:var(--text-muted); font-size:12px;">${formatDate(a.submittedAt)}</td>
+    </tr>`).join('');
+}
+
+document.getElementById('applicationSearch').addEventListener('input', (e) => {
+  appSearchQuery = e.target.value;
+  renderApplicationTable();
+});
+
+document.querySelectorAll('#appStatusFilterChips .chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('#appStatusFilterChips .chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    activeAppStatusFilter = chip.dataset.status;
+    renderApplicationTable();
+  });
+});
+
+function openApplicationDetail(id) {
+  openCompanyId = null;
+  openApplicationId = id;
+  renderApplicationSlideover();
+}
+
+function renderApplicationSlideover() {
+  const a = applicationsCache.find(x => x.id === openApplicationId);
+  const root = document.getElementById('slideoverRoot');
+  if (!a) { root.innerHTML = ''; return; }
+
+  const statusPillClass = a.status === 'pending' ? 'pending' : a.status === 'approved' ? 'active' : 'suspended';
+
+  root.innerHTML = `
+    <div class="slideover-overlay" onclick="closeApplicationSlideover()"></div>
+    <div class="slideover">
+      <div class="slideover-head">
+        <div>
+          <div class="page-title" style="font-size:16px;">${escapeHtml(a.companyName || 'Untitled applicant')}</div>
+          <div class="page-sub" style="margin-top:4px;">${escapeHtml(a.contactName || '')}${a.contactName ? ' · ' : ''}${escapeHtml(a.contactEmail || 'No contact email')}</div>
+        </div>
+        <button class="modal-close" onclick="closeApplicationSlideover()">&times;</button>
+      </div>
+      <div class="slideover-body">
+        <div class="detail-section">
+          <div class="detail-section-title">Application</div>
+          <div class="detail-row"><span class="detail-row-label">Status</span><span class="status-pill ${statusPillClass}">${a.status}</span></div>
+          <div class="detail-row"><span class="detail-row-label">Requested plan</span><span class="detail-row-value">${PLANS[a.requestedPlan]?.label || a.requestedPlan || '—'}</span></div>
+          <div class="detail-row"><span class="detail-row-label">Submitted</span><span class="detail-row-value">${formatDate(a.submittedAt)}</span></div>
+          ${a.reviewedAt ? `<div class="detail-row"><span class="detail-row-label">Reviewed</span><span class="detail-row-value">${formatDate(a.reviewedAt)}</span></div>` : ''}
+          ${a.companyId ? `<div class="detail-row"><span class="detail-row-label">Workspace</span><span class="detail-row-value mono">${escapeHtml(a.companyId)}</span></div>` : ''}
+        </div>
+
+        ${a.useCase ? `
+        <div class="detail-section">
+          <div class="detail-section-title">Use case / notes from applicant</div>
+          <p style="font-size:12.5px; color:var(--text-muted); line-height:1.6;">${escapeHtml(a.useCase)}</p>
+        </div>` : ''}
+
+        ${a.status === 'rejected' && a.rejectionReason ? `
+        <div class="detail-section">
+          <div class="detail-section-title">Rejection reason</div>
+          <p style="font-size:12.5px; color:var(--text-muted); line-height:1.6;">${escapeHtml(a.rejectionReason)}</p>
+        </div>` : ''}
+
+        ${a.status === 'pending' ? `
+        <div class="detail-section" style="margin-bottom:0;">
+          <div class="detail-section-title">Decision</div>
+          <div style="display:flex; gap:10px;">
+            <button class="btn btn-primary" style="flex:1;" onclick="openApproveModal('${a.id}')">Approve</button>
+            <button class="btn btn-danger" style="flex:1;" onclick="openRejectModal('${a.id}')">Reject</button>
+          </div>
+        </div>` : ''}
+      </div>
+    </div>`;
+}
+
+function closeApplicationSlideover() {
+  openApplicationId = null;
+  document.getElementById('slideoverRoot').innerHTML = '';
+}
+
+function openApproveModal(id) {
+  const a = applicationsCache.find(x => x.id === id);
+  if (!a) return;
+  approveDraft = { applicationId: id, plan: PLANS[a.requestedPlan] ? a.requestedPlan : 'starter' };
+
+  const root = document.getElementById('modalRoot');
+  root.innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal">
+        <div class="modal-head">
+          <div class="modal-title">Approve — ${escapeHtml(a.companyName || 'applicant')}</div>
+          <button class="modal-close" onclick="closeModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+          <label class="req-check">
+            <input type="checkbox" id="reqIdentity">
+            <span class="req-check-label"><b>Contact identity confirmed.</b> The applicant's name and email match who you expect to be signing up.</span>
+          </label>
+          <label class="req-check">
+            <input type="checkbox" id="reqLegit">
+            <span class="req-check-label"><b>Legitimate business use case.</b> The storage need described is genuine and not abusive/spam.</span>
+          </label>
+          <div class="field" style="margin-top:16px;">
+            <label>Plan to provision</label>
+            <div class="plan-options" id="approvePlanOptions">
+              ${Object.entries(PLANS).map(([key, p]) => `
+                <button type="button" class="plan-opt ${key === approveDraft.plan ? 'selected' : ''}" data-plan="${key}" onclick="selectApprovePlan('${key}')">
+                  ${p.label}
+                  <div class="plan-opt-quota">${p.quotaBytes ? formatBytes(p.quotaBytes) : 'custom'}</div>
+                </button>`).join('')}
+            </div>
+          </div>
+          <div class="field hidden" id="approveCustomQuotaField">
+            <label for="approveCustomQuotaGb">Custom quota (GB)</label>
+            <input type="number" id="approveCustomQuotaGb" min="1" placeholder="e.g. 250">
+          </div>
+          <div class="field-hint">Approving creates the company workspace and generates its API key, shown once.</div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-primary" style="width:auto; padding:11px 20px;" id="approveSubmitBtn" onclick="submitApproveApplication()">Approve &amp; onboard</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function selectApprovePlan(key) {
+  approveDraft.plan = key;
+  document.querySelectorAll('#approvePlanOptions .plan-opt').forEach(el => el.classList.toggle('selected', el.dataset.plan === key));
+  document.getElementById('approveCustomQuotaField').classList.toggle('hidden', key !== 'custom');
+}
+
+async function submitApproveApplication() {
+  const a = applicationsCache.find(x => x.id === approveDraft.applicationId);
+  if (!a) { toast('Application not found.', true); return; }
+
+  if (!document.getElementById('reqIdentity').checked || !document.getElementById('reqLegit').checked) {
+    toast('Confirm both requirements before approving.', true);
+    return;
+  }
+
+  let quotaBytes = PLANS[approveDraft.plan].quotaBytes;
+  if (approveDraft.plan === 'custom') {
+    const gb = parseFloat(document.getElementById('approveCustomQuotaGb').value);
+    if (!gb || gb <= 0) { toast('Enter a valid custom quota.', true); return; }
+    quotaBytes = gb * GB;
+  }
+
+  const btn = document.getElementById('approveSubmitBtn');
+  btn.disabled = true; btn.textContent = 'Onboarding…';
+
+  try {
+    const key = 'sk_live_' + randomKeySuffix(32);
+    const keyHash = await sha256Hex(key);
+    const docRef = db.collection('companies').doc();
+    await docRef.set({
+      name: a.companyName || 'Untitled',
+      contactEmail: a.contactEmail || null,
+      plan: approveDraft.plan,
+      quotaBytes,
+      usedBytes: 0,
+      status: 'active',
+      apiKeyHash: keyHash,
+      apiKeyPrefix: key.slice(0, 16) + '…',
+      apiKeyCreatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    await db.collection('applications').doc(a.id).update({
+      status: 'approved',
+      companyId: docRef.id,
+      reviewedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      reviewedBy: auth.currentUser?.email || null
+    });
+    toast(`${a.companyName || 'Applicant'} approved and onboarded.`);
+    closeApplicationSlideover();
+    showApiKeyModal(key, a.companyName || 'the new workspace');
+  } catch (err) {
+    console.error(err);
+    toast('Could not approve application. Try again.', true);
+    btn.disabled = false; btn.textContent = 'Approve & onboard';
+  }
+}
+
+function openRejectModal(id) {
+  const a = applicationsCache.find(x => x.id === id);
+  if (!a) return;
+  const root = document.getElementById('modalRoot');
+  root.innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal">
+        <div class="modal-head">
+          <div class="modal-title">Reject — ${escapeHtml(a.companyName || 'applicant')}</div>
+          <button class="modal-close" onclick="closeModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="field">
+            <label for="rejectReason">Reason (optional, kept on the application record)</label>
+            <input type="text" id="rejectReason" placeholder="e.g. Could not verify business details">
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-danger" style="width:auto; padding:11px 20px;" onclick="submitRejectApplication('${id}')">Reject application</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+async function submitRejectApplication(id) {
+  const reason = document.getElementById('rejectReason').value.trim();
+  try {
+    await db.collection('applications').doc(id).update({
+      status: 'rejected',
+      rejectionReason: reason || null,
+      reviewedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      reviewedBy: auth.currentUser?.email || null
+    });
+    toast('Application rejected.');
+    closeModal();
+    closeApplicationSlideover();
+  } catch (err) {
+    console.error(err);
+    toast('Could not reject application.', true);
+  }
 }
 
 // ---------- Search & filter wiring ----------
@@ -1446,6 +1854,7 @@ function copyApiKey(key) {
 
 // ---------- Slide-over: company detail ----------
 function openCompanyDetail(id) {
+  openApplicationId = null;
   openCompanyId = id;
   const c = companiesCache.find(x => x.id === id);
   quotaDraftBytes = c ? c.quotaBytes : null;
