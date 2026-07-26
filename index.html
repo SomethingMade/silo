@@ -1001,10 +1001,11 @@
    on every authenticated request for the badges to reflect reality.
 
    NOTE on applications:
-   The client dashboard (not built yet) is expected to write signup
-   requests into an `applications` collection for this console to
-   review. Each doc should look like:
+   The client dashboard (client-dashboard.html) lets anyone create an
+   account, then submits a signup request into an `applications`
+   collection for this console to review. Each doc looks like:
      {
+       applicantUid:  string,          // Firebase Auth uid of the applicant
        companyName:   string,
        contactName:   string,
        contactEmail:  string,
@@ -1015,9 +1016,8 @@
      }
    This console owns the status transitions from there (pending ->
    approved / rejected) and, on approval, creates the matching doc in
-   `companies` and stamps `companyId` back onto the application. The
-   client dashboard should poll/read its own application doc to know
-   when it's been approved and can start managing its workspace.
+   `companies` with `authUid` set to the applicant's uid — that's what
+   lets the client dashboard find and render their own workspace.
    ============================================================ */
 
 // ---------- Firebase config ----------
@@ -1652,7 +1652,10 @@ async function submitApproveApplication() {
       apiKeyHash: keyHash,
       apiKeyPrefix: key.slice(0, 16) + '…',
       apiKeyCreatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      authUid: a.applicantUid || null,
+      portalLinked: !!a.applicantUid,
+      portalEmail: a.applicantUid ? (a.contactEmail || null) : null
     });
     await db.collection('applications').doc(a.id).update({
       status: 'approved',
