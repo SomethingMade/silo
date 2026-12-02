@@ -733,6 +733,21 @@
     .field-row{grid-template-columns:1fr;}
     .stat-grid{grid-template-columns:1fr 1fr;}
   }
+
+  /* ---------- Team / roles ---------- */
+  .operator-role{font-size:10.5px; color:var(--accent); letter-spacing:0.06em; text-transform:uppercase; margin-top:1px;}
+  .role-pill{display:inline-block; font-size:11px; font-weight:600; letter-spacing:0.04em; padding:3px 9px; border-radius:20px; border:1px solid var(--border); color:var(--text-muted); text-transform:capitalize;}
+  .role-pill.owner{border-color:var(--accent-dim); color:var(--accent); background:var(--accent-glow);}
+  .role-pill.admin{color:var(--text);}
+  .you-tag{font-size:10px; color:var(--accent); border:1px solid var(--accent-dim); border-radius:4px; padding:1px 5px; margin-left:8px; letter-spacing:0.06em; text-transform:uppercase;}
+  .team-select{background:var(--bg); border:1px solid var(--border); color:var(--text); border-radius:var(--radius-sm); padding:6px 8px; font-size:12.5px; font-family:var(--font-body);}
+  .team-actions{display:flex; gap:8px; justify-content:flex-end;}
+  .team-actions .btn{padding:6px 12px; font-size:12px;}
+  .team-section-title{font-size:13px; letter-spacing:0.06em; color:var(--text-muted); text-transform:uppercase; margin:28px 0 12px;}
+  body.role-viewer #addCompanyBtnOverview,
+  body.role-viewer #addCompanyBtnTable{display:none !important;}
+  .readonly-banner{display:none; background:var(--surface-2); border:1px solid var(--border); color:var(--text-muted); font-size:12.5px; padding:10px 14px; border-radius:var(--radius-sm); margin-bottom:18px;}
+  body.role-viewer .readonly-banner{display:block;}
 </style>
 </head>
 <body>
@@ -802,6 +817,10 @@
         Applications
         <span class="nav-badge hidden" id="applicationsBadge">0</span>
       </button>
+      <button class="nav-item hidden" id="navTeam" data-page="team">
+        <svg viewBox="0 0 16 16" fill="none"><circle cx="6" cy="5.5" r="2.5" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 13.5c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M11 3.5a2.2 2.2 0 010 4.2M12.5 9.8c1.2.5 2 1.7 2 3.7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        Team
+      </button>
     </div>
 
     <div class="sidebar-foot">
@@ -809,6 +828,7 @@
         <div class="operator-avatar" id="operatorInitial">A</div>
         <div class="operator-meta">
           <div class="operator-email" id="operatorEmail">—</div>
+          <div class="operator-role" id="operatorRole"></div>
           <button class="operator-signout" id="signOutBtn">Sign out</button>
         </div>
       </div>
@@ -819,6 +839,7 @@
 
     <!-- ===== OVERVIEW PAGE ===== -->
     <section class="page active" id="page-overview">
+      <div class="readonly-banner">You have read-only access. Ask a Silo owner if you need to make changes.</div>
       <div class="page-head">
         <div>
           <div class="page-title">Overview</div>
@@ -972,6 +993,37 @@
       </div>
     </section>
 
+    <!-- ===== TEAM PAGE (owners only) ===== -->
+    <section class="page" id="page-team">
+      <div class="page-head">
+        <div>
+          <div class="page-title">Team</div>
+          <div class="page-sub">Silo employees who can sign in to this console. Owners manage access; Admins operate companies; Viewers are read-only.</div>
+        </div>
+        <div class="bar-actions">
+          <button class="btn btn-primary" style="width:auto; padding:9px 16px;" onclick="openInviteStaffModal()">+ Invite employee</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Employee</th><th>Role</th><th>Last sign-in</th><th></th></tr></thead>
+          <tbody id="teamTableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="team-section-title">Pending invites</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Email</th><th>Role</th><th>Invited</th><th></th></tr></thead>
+          <tbody id="inviteTableBody"></tbody>
+        </table>
+      </div>
+      <div id="invitesEmpty" class="empty-state hidden" style="padding:28px 0;">
+        <p>No pending invites.</p>
+      </div>
+    </section>
+
   </main>
 </div>
 
@@ -981,9 +1033,9 @@
 <div id="toastRoot"></div>
 
 <!-- Firebase SDKs -->
-<script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.0/firebase-app-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.0/firebase-auth-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.0/firebase-firestore-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
 <script>
@@ -1074,6 +1126,21 @@ let searchQuery = '';
 let selectedPlanKey = 'starter';
 let openCompanyId = null;      // company shown in slide-over
 let quotaDraftBytes = null;    // pending quota edit value
+
+// ---------- Staff access ----------
+// Roles: owner (manages team + everything), admin (operates companies), viewer (read-only).
+// Existing admins/{uid} docs with no `role` field are treated as owners.
+// UI checks below are convenience only — Firestore rules are what actually enforce access.
+const ROLES = { owner: 'Owner', admin: 'Admin', viewer: 'Viewer' };
+const STAFF_EMAIL_DOMAIN = '';            // e.g. 'silo.storage' to only allow invites to that domain; '' = any
+const IDLE_TIMEOUT_MS = 30 * 60 * 1000;   // auto sign-out after 30 min of inactivity
+let currentAdmin = null;                  // { uid, email, role }
+let adminsCache = [];
+let invitesCache = [];
+let unsubscribeAdmins = null;
+let unsubscribeInvites = null;
+let unsubscribeSelfAdmin = null;
+let idleTimer = null;
 
 // ---------- Utilities ----------
 function formatBytes(bytes) {
@@ -1235,31 +1302,116 @@ googleSignInBtn.addEventListener('click', async () => {
   }
 });
 
+function normalizeRole(r) { return ROLES[r] ? r : 'owner'; }
+function isOwner() { return currentAdmin?.role === 'owner'; }
+function canWrite() { return currentAdmin && (currentAdmin.role === 'owner' || currentAdmin.role === 'admin'); }
+function requireWrite() {
+  if (canWrite()) return true;
+  toast('Your account has read-only access.', true);
+  return false;
+}
+
+function denyAccess(message) {
+  loginError.textContent = message;
+  loginError.classList.remove('hidden');
+  loginSubmitBtn.disabled = false;
+  loginSubmitBtn.textContent = 'Sign in';
+  return auth.signOut();
+}
+
+// First sign-in for an invited employee: turn their pending invite into an admins/{uid} doc.
+// Only works if the Google/email account is verified and an owner invited that exact address.
+async function claimInvite(user, adminRef, email) {
+  if (!user.emailVerified || !email) return false;
+  const inviteRef = db.collection('adminInvites').doc(email);
+  const invite = await inviteRef.get();
+  if (!invite.exists) return false;
+  const inv = invite.data();
+  await adminRef.set({
+    email,
+    role: ROLES[inv.role] ? inv.role : 'viewer',
+    addedBy: inv.invitedBy || null,
+    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    lastLoginAt: firebase.firestore.FieldValue.serverTimestamp()
+  });
+  inviteRef.delete().catch(() => {});
+  return true;
+}
+
+function applyRole() {
+  document.body.classList.toggle('role-viewer', currentAdmin?.role === 'viewer');
+  document.getElementById('operatorRole').textContent = ROLES[currentAdmin.role];
+  document.getElementById('navTeam').classList.toggle('hidden', !isOwner());
+  if (isOwner()) {
+    startTeamListeners();
+  } else {
+    stopTeamListeners();
+    if (currentPage === 'team') goToPage('overview');
+  }
+}
+
+function resetIdleTimer() {
+  if (!currentAdmin) return;
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(async () => {
+    await auth.signOut();
+    loginError.textContent = 'You were signed out after 30 minutes of inactivity.';
+    loginError.classList.remove('hidden');
+  }, IDLE_TIMEOUT_MS);
+}
+['mousemove', 'keydown', 'click', 'touchstart', 'scroll'].forEach(ev =>
+  window.addEventListener(ev, resetIdleTimer, { passive: true }));
+
 auth.onAuthStateChanged(async (user) => {
   if (!user) {
     showLogin();
     return;
   }
   try {
-    const adminDoc = await db.collection('admins').doc(user.uid).get();
-    if (!adminDoc.exists) {
-      loginError.textContent = 'This account is not authorized for operator access.';
-      loginError.classList.remove('hidden');
-      loginSubmitBtn.disabled = false;
-      loginSubmitBtn.textContent = 'Sign in';
-      await auth.signOut();
-      return;
+    const email = (user.email || '').toLowerCase();
+    const adminRef = db.collection('admins').doc(user.uid);
+    let snap = await adminRef.get();
+    if (!snap.exists) {
+      const claimed = await claimInvite(user, adminRef, email);
+      if (!claimed) {
+        await denyAccess(user.emailVerified
+          ? 'This account is not authorized. Ask a Silo owner to invite your email address.'
+          : 'Your email address is not verified, so it cannot be used for staff access.');
+        return;
+      }
+      snap = await adminRef.get();
     }
+    currentAdmin = { uid: user.uid, email: user.email, role: normalizeRole(snap.data().role) };
+    adminRef.update({ lastLoginAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(() => {});
+
     document.getElementById('operatorEmail').textContent = user.email;
     document.getElementById('operatorInitial').textContent = initials(user.email.split('@')[0]);
     showApp();
+    applyRole();
     startCompaniesListener();
     startApplicationsListener();
+    resetIdleTimer();
+
+    // Revoking or changing this account's access takes effect immediately.
+    if (unsubscribeSelfAdmin) unsubscribeSelfAdmin();
+    unsubscribeSelfAdmin = adminRef.onSnapshot((s) => {
+      if (!s.exists) {
+        auth.signOut().then(() => {
+          loginError.textContent = 'Your staff access was removed.';
+          loginError.classList.remove('hidden');
+        });
+        return;
+      }
+      const role = normalizeRole(s.data().role);
+      if (currentAdmin && role !== currentAdmin.role) {
+        currentAdmin.role = role;
+        applyRole();
+        toast(`Your role is now ${ROLES[role]}.`);
+      }
+    }, () => {});
   } catch (err) {
     console.error(err);
-    loginError.textContent = 'Could not verify operator access. Check your connection.';
-    loginError.classList.remove('hidden');
-    await auth.signOut();
+    await denyAccess('Could not verify staff access. Check your connection.');
   }
 });
 
@@ -1272,6 +1424,14 @@ function showLogin() {
   companiesCache = [];
   if (unsubscribeApplications) { unsubscribeApplications(); unsubscribeApplications = null; }
   applicationsCache = [];
+  if (unsubscribeSelfAdmin) { unsubscribeSelfAdmin(); unsubscribeSelfAdmin = null; }
+  stopTeamListeners();
+  clearTimeout(idleTimer);
+  currentAdmin = null;
+  document.body.classList.remove('role-viewer');
+  document.getElementById('navTeam').classList.add('hidden');
+  closeModal();
+  if (currentPage === 'team') goToPage('overview');
 }
 
 function showApp() {
@@ -1568,6 +1728,7 @@ function closeApplicationSlideover() {
 }
 
 function openApproveModal(id) {
+  if (!requireWrite()) return;
   const a = applicationsCache.find(x => x.id === id);
   if (!a) return;
   approveDraft = { applicationId: id, plan: PLANS[a.requestedPlan] ? a.requestedPlan : 'starter' };
@@ -1620,6 +1781,7 @@ function selectApprovePlan(key) {
 }
 
 async function submitApproveApplication() {
+  if (!requireWrite()) return;
   const a = applicationsCache.find(x => x.id === approveDraft.applicationId);
   if (!a) { toast('Application not found.', true); return; }
 
@@ -1674,6 +1836,7 @@ async function submitApproveApplication() {
 }
 
 function openRejectModal(id) {
+  if (!requireWrite()) return;
   const a = applicationsCache.find(x => x.id === id);
   if (!a) return;
   const root = document.getElementById('modalRoot');
@@ -1699,6 +1862,7 @@ function openRejectModal(id) {
 }
 
 async function submitRejectApplication(id) {
+  if (!requireWrite()) return;
   const reason = document.getElementById('rejectReason').value.trim();
   try {
     await db.collection('applications').doc(id).update({
@@ -1740,6 +1904,7 @@ function closeModal() {
 }
 
 function openAddCompanyModal() {
+  if (!requireWrite()) return;
   selectedPlanKey = 'starter';
   const root = document.getElementById('modalRoot');
   root.innerHTML = `
@@ -1790,6 +1955,7 @@ function selectPlan(key) {
 }
 
 async function submitNewCompany() {
+  if (!requireWrite()) return;
   const name = document.getElementById('newCompanyName').value.trim();
   const email = document.getElementById('newCompanyEmail').value.trim();
   if (!name) { toast('Company name is required.', true); return; }
@@ -1986,6 +2152,7 @@ function onQuotaManual(gb) {
 }
 
 async function saveQuota(companyId) {
+  if (!requireWrite()) return;
   if (!quotaDraftBytes || quotaDraftBytes <= 0) { toast('Enter a valid quota.', true); return; }
   try {
     await db.collection('companies').doc(companyId).update({ quotaBytes: quotaDraftBytes });
@@ -1997,6 +2164,7 @@ async function saveQuota(companyId) {
 }
 
 async function toggleCompanyStatus(companyId, currentStatus) {
+  if (!requireWrite()) return;
   const next = currentStatus === 'active' ? 'suspended' : 'active';
   try {
     await db.collection('companies').doc(companyId).update({ status: next });
@@ -2008,6 +2176,7 @@ async function toggleCompanyStatus(companyId, currentStatus) {
 }
 
 async function regenerateApiKey(companyId, companyName) {
+  if (!requireWrite()) return;
   try {
     const key = 'sk_live_' + randomKeySuffix(32);
     const keyHash = await sha256Hex(key);
@@ -2025,6 +2194,7 @@ async function regenerateApiKey(companyId, companyName) {
 }
 
 function confirmDeleteCompany(companyId, companyName) {
+  if (!requireWrite()) return;
   const root = document.getElementById('modalRoot');
   root.innerHTML = `
     <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
@@ -2045,6 +2215,7 @@ function confirmDeleteCompany(companyId, companyName) {
 }
 
 async function deleteCompany(companyId) {
+  if (!requireWrite()) return;
   try {
     await db.collection('companies').doc(companyId).delete();
     closeModal();
@@ -2060,6 +2231,7 @@ async function deleteCompany(companyId) {
 const CLIENT_PORTAL_URL = "https://somethingmade.github.io/clients/";
 
 function showInviteLink(companyId, companyName) {
+  if (!requireWrite()) return;
   const link = `${CLIENT_PORTAL_URL}?invite=${companyId}`;
   const root = document.getElementById('modalRoot');
   root.innerHTML = `
@@ -2088,6 +2260,7 @@ function copyInviteLink(link) {
 }
 
 async function revokePortalAccess(companyId, companyName) {
+  if (!requireWrite()) return;
   try {
     await db.collection('companies').doc(companyId).update({
       authUid: null,
@@ -2306,6 +2479,199 @@ function downloadInvoicePDF() {
   const fileSafeName = (c.name || 'company').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
   doc.save(`${invoiceNo}-${fileSafeName}.pdf`);
   toast('Invoice downloaded.');
+}
+
+
+// ============================================================
+// TEAM MANAGEMENT (owners only)
+// ============================================================
+function startTeamListeners() {
+  if (!unsubscribeAdmins) {
+    unsubscribeAdmins = db.collection('admins').onSnapshot(
+      (snap) => { adminsCache = snap.docs.map(d => ({ id: d.id, ...d.data() })); renderTeam(); },
+      (err) => { console.error('admins listener error', err); toast('Could not load team.', true); }
+    );
+  }
+  if (!unsubscribeInvites) {
+    unsubscribeInvites = db.collection('adminInvites').onSnapshot(
+      (snap) => { invitesCache = snap.docs.map(d => ({ id: d.id, ...d.data() })); renderTeam(); },
+      (err) => { console.error('invites listener error', err); }
+    );
+  }
+}
+
+function stopTeamListeners() {
+  if (unsubscribeAdmins) { unsubscribeAdmins(); unsubscribeAdmins = null; }
+  if (unsubscribeInvites) { unsubscribeInvites(); unsubscribeInvites = null; }
+  adminsCache = [];
+  invitesCache = [];
+}
+
+function ownerCount() {
+  return adminsCache.filter(a => normalizeRole(a.role) === 'owner').length;
+}
+
+function renderTeam() {
+  const body = document.getElementById('teamTableBody');
+  if (!body) return;
+  const members = [...adminsCache].sort((a, b) => (a.email || a.id).localeCompare(b.email || b.id));
+
+  body.innerHTML = members.map(m => {
+    const role = normalizeRole(m.role);
+    const isSelf = currentAdmin && m.id === currentAdmin.uid;
+    const roleCell = isSelf
+      ? `<span class="role-pill ${role}">${ROLES[role]}</span>`
+      : `<select class="team-select" onchange="changeMemberRole('${m.id}', this.value)">
+           ${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${k === role ? 'selected' : ''}>${v}</option>`).join('')}
+         </select>`;
+    return `
+      <tr style="cursor:default;">
+        <td>${escapeHtml(m.email || m.id)}${isSelf ? '<span class="you-tag">You</span>' : ''}</td>
+        <td>${roleCell}</td>
+        <td class="mono" style="color:var(--text-muted); font-size:12px;">${m.lastLoginAt ? timeAgo(m.lastLoginAt) : 'Never'}</td>
+        <td><div class="team-actions">${isSelf ? '' : `<button class="btn btn-danger" onclick="confirmRemoveMember('${m.id}')">Remove</button>`}</div></td>
+      </tr>`;
+  }).join('');
+
+  const invBody = document.getElementById('inviteTableBody');
+  const invEmpty = document.getElementById('invitesEmpty');
+  const invites = [...invitesCache].sort((a, b) => tsToMs(b.createdAt) - tsToMs(a.createdAt));
+  invEmpty.classList.toggle('hidden', invites.length > 0);
+  invBody.closest('.table-wrap').classList.toggle('hidden', invites.length === 0);
+  invBody.innerHTML = invites.map(i => `
+    <tr style="cursor:default;">
+      <td>${escapeHtml(i.email || i.id)}</td>
+      <td><span class="role-pill ${i.role}">${ROLES[i.role] || i.role}</span></td>
+      <td class="mono" style="color:var(--text-muted); font-size:12px;">${formatDate(i.createdAt)}</td>
+      <td><div class="team-actions"><button class="btn btn-ghost" onclick="revokeInvite('${escapeHtml(i.id)}')">Revoke</button></div></td>
+    </tr>`).join('');
+}
+
+function openInviteStaffModal() {
+  if (!isOwner()) return;
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal">
+        <div class="modal-head">
+          <div class="modal-title">Invite employee</div>
+          <button class="modal-close" onclick="closeModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="field">
+            <label for="staffEmail">Work email</label>
+            <input type="email" id="staffEmail" placeholder="name@company.com" autocomplete="off">
+            <div class="field-hint">${STAFF_EMAIL_DOMAIN ? `Only @${escapeHtml(STAFF_EMAIL_DOMAIN)} addresses can be invited.` : 'They must sign in with a verified account using exactly this address.'}</div>
+          </div>
+          <div class="field">
+            <label for="staffRole">Role</label>
+            <select id="staffRole">
+              <option value="viewer">Viewer — read-only</option>
+              <option value="admin">Admin — manage companies and applications</option>
+              <option value="owner">Owner — everything, including team access</option>
+            </select>
+          </div>
+          <div class="field-hint">No email is sent. Tell them to open this console and use Continue with Google. Their access is created on first sign-in.</div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-primary" style="width:auto; padding:11px 20px;" onclick="submitStaffInvite()">Create invite</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+async function submitStaffInvite() {
+  if (!isOwner()) return;
+  const email = document.getElementById('staffEmail').value.trim().toLowerCase();
+  const role = document.getElementById('staffRole').value;
+  const emailOk = /^[^\s@'"<>\\\/]+@[^\s@'"<>\\\/]+\.[^\s@'"<>\\\/]+$/.test(email);
+  if (!emailOk) { toast('Enter a valid email address.', true); return; }
+  if (STAFF_EMAIL_DOMAIN && !email.endsWith('@' + STAFF_EMAIL_DOMAIN)) {
+    toast(`Only @${STAFF_EMAIL_DOMAIN} addresses can be invited.`, true); return;
+  }
+  if (!ROLES[role]) return;
+  if (adminsCache.some(a => (a.email || '').toLowerCase() === email)) {
+    toast('That person already has access.', true); return;
+  }
+  try {
+    await db.collection('adminInvites').doc(email).set({
+      email, role,
+      invitedBy: currentAdmin.email,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    closeModal();
+    toast(`Invite created for ${email}.`);
+  } catch (err) {
+    console.error(err);
+    toast('Could not create invite.', true);
+  }
+}
+
+async function revokeInvite(id) {
+  if (!isOwner()) return;
+  try {
+    await db.collection('adminInvites').doc(id).delete();
+    toast('Invite revoked.');
+  } catch (err) {
+    console.error(err);
+    toast('Could not revoke invite.', true);
+  }
+}
+
+async function changeMemberRole(uid, role) {
+  if (!isOwner() || !ROLES[role] || uid === currentAdmin.uid) return;
+  const member = adminsCache.find(a => a.id === uid);
+  if (member && normalizeRole(member.role) === 'owner' && role !== 'owner' && ownerCount() <= 1) {
+    toast('There must be at least one owner.', true);
+    renderTeam();
+    return;
+  }
+  try {
+    await db.collection('admins').doc(uid).update({ role });
+    toast('Role updated.');
+  } catch (err) {
+    console.error(err);
+    toast('Could not update role.', true);
+    renderTeam();
+  }
+}
+
+function confirmRemoveMember(uid) {
+  if (!isOwner()) return;
+  const m = adminsCache.find(a => a.id === uid);
+  if (!m) return;
+  if (normalizeRole(m.role) === 'owner' && ownerCount() <= 1) {
+    toast('There must be at least one owner.', true);
+    return;
+  }
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal">
+        <div class="modal-head">
+          <div class="modal-title">Remove ${escapeHtml(m.email || 'this employee')}?</div>
+          <button class="modal-close" onclick="closeModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p style="font-size:13px; color:var(--text-muted); line-height:1.6;">They lose access to this console immediately, including any open session. You can invite them again later.</p>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-danger" onclick="removeMember('${uid}')">Remove access</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+async function removeMember(uid) {
+  if (!isOwner() || uid === currentAdmin.uid) return;
+  try {
+    await db.collection('admins').doc(uid).delete();
+    closeModal();
+    toast('Access removed.');
+  } catch (err) {
+    console.error(err);
+    toast('Could not remove access.', true);
+  }
 }
 </script>
 </body>
