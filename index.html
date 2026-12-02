@@ -748,6 +748,20 @@
   body.role-viewer #addCompanyBtnTable{display:none !important;}
   .readonly-banner{display:none; background:var(--surface-2); border:1px solid var(--border); color:var(--text-muted); font-size:12.5px; padding:10px 14px; border-radius:var(--radius-sm); margin-bottom:18px;}
   body.role-viewer .readonly-banner{display:block;}
+
+  /* ---------- Terminal ---------- */
+  .term-wrap{background:#070708; border:1px solid var(--border); border-radius:var(--radius); display:flex; flex-direction:column; height:calc(100vh - 190px); min-height:420px;}
+  .term-chips{display:flex; gap:6px; flex-wrap:wrap; padding:10px 12px; border-bottom:1px solid var(--border-soft);}
+  .term-chip{background:var(--surface); border:1px solid var(--border); color:var(--text-muted); font-family:var(--font-mono); font-size:11.5px; padding:5px 10px; border-radius:20px;}
+  .term-chip:hover{color:var(--text); border-color:var(--text-dim);}
+  .term-out{flex:1; overflow:auto; padding:14px 16px; font-family:var(--font-mono); font-size:12.5px; line-height:1.55;}
+  .term-line{white-space:pre; min-height:1.55em;}
+  .term-line.wrap{white-space:pre-wrap; word-break:break-word;}
+  .t-dim{color:var(--text-dim);} .t-mut{color:var(--text-muted);} .t-acc{color:var(--accent);}
+  .t-ok{color:var(--ok);} .t-err{color:#E8806F;} .t-warn{color:#D9B25C;}
+  .term-prompt-row{display:flex; align-items:center; gap:8px; padding:10px 16px; border-top:1px solid var(--border-soft); font-family:var(--font-mono); font-size:12.5px;}
+  .term-prompt-label{color:var(--accent); white-space:nowrap;}
+  .term-input{flex:1; min-width:0; background:transparent; border:none; outline:none; color:var(--text); font-family:var(--font-mono); font-size:13px;}
 </style>
 </head>
 <body>
@@ -816,6 +830,10 @@
         <svg viewBox="0 0 16 16" fill="none"><path d="M8 2L3 5v6l5 3 5-3V5L8 2z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M6 7.5l1.5 1.5L10.5 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
         Applications
         <span class="nav-badge hidden" id="applicationsBadge">0</span>
+      </button>
+      <button class="nav-item" id="navTerminal" data-page="terminal">
+        <svg viewBox="0 0 16 16" fill="none"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M4.5 6l2 2-2 2M8 10.5h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Terminal
       </button>
       <button class="nav-item hidden" id="navTeam" data-page="team">
         <svg viewBox="0 0 16 16" fill="none"><circle cx="6" cy="5.5" r="2.5" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 13.5c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M11 3.5a2.2 2.2 0 010 4.2M12.5 9.8c1.2.5 2 1.7 2 3.7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
@@ -990,6 +1008,32 @@
         <svg viewBox="0 0 24 24" fill="none"><path d="M8 4L4 7v10l8 5 8-5V7l-8-3z" stroke="currentColor" stroke-width="1.3"/></svg>
         <h3>No applications</h3>
         <p>Once the client dashboard is live, signup requests will land here for review.</p>
+      </div>
+    </section>
+
+    <!-- ===== TERMINAL PAGE ===== -->
+    <section class="page" id="page-terminal">
+      <div class="page-head">
+        <div>
+          <div class="page-title">Terminal</div>
+          <div class="page-sub">Command line for the Silo control plane. What you can run depends on your role, and every change is written to the audit log.</div>
+        </div>
+      </div>
+      <div class="term-wrap" onclick="if(!getSelection().toString()) document.getElementById('termInput').focus()">
+        <div class="term-chips" id="termChips">
+          <button class="term-chip" data-cmd="help">help</button>
+          <button class="term-chip" data-cmd="companies">companies</button>
+          <button class="term-chip" data-cmd="health">health</button>
+          <button class="term-chip" data-cmd="top">top</button>
+          <button class="term-chip" data-cmd="apps">apps</button>
+          <button class="term-chip" data-cmd="clear">clear</button>
+          <button class="term-chip" data-cmd="^C">stop (Ctrl+C)</button>
+        </div>
+        <div class="term-out" id="termOut"></div>
+        <div class="term-prompt-row">
+          <span class="term-prompt-label" id="termPromptLabel">silo:~$</span>
+          <input class="term-input" id="termInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Terminal command">
+        </div>
       </div>
     </section>
 
@@ -1342,6 +1386,8 @@ function applyRole() {
   document.body.classList.toggle('role-viewer', currentAdmin?.role === 'viewer');
   document.getElementById('operatorRole').textContent = ROLES[currentAdmin.role];
   document.getElementById('navTeam').classList.toggle('hidden', !isOwner());
+  termUpdatePrompt();
+  termWelcomeOnce();
   if (isOwner()) {
     startTeamListeners();
   } else {
@@ -1427,6 +1473,7 @@ function showLogin() {
   if (unsubscribeSelfAdmin) { unsubscribeSelfAdmin(); unsubscribeSelfAdmin = null; }
   stopTeamListeners();
   clearTimeout(idleTimer);
+  termReset();
   currentAdmin = null;
   document.body.classList.remove('role-viewer');
   document.getElementById('navTeam').classList.add('hidden');
@@ -1446,6 +1493,8 @@ document.querySelectorAll('.nav-item[data-page]').forEach(btn => {
 
 function goToPage(page) {
   currentPage = page;
+  if (page !== 'terminal' && typeof stopTop === 'function') stopTop();
+  if (page === 'terminal') setTimeout(() => document.getElementById('termInput')?.focus(), 50);
   document.querySelectorAll('.nav-item[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === page));
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + page));
 }
@@ -2673,6 +2722,494 @@ async function removeMember(uid) {
     toast('Could not remove access.', true);
   }
 }
+
+
+// ============================================================
+// TERMINAL — a command line for the Silo control plane.
+// It runs in the browser and talks to Firestore as the signed-in
+// employee. It is NOT a shell on any server. Role checks here are
+// convenience; Firestore rules are what really enforce access.
+// ============================================================
+const TERM_RANK = { viewer: 1, admin: 2, owner: 3 };
+const termState = { history: [], histIdx: 0, busy: false, welcomed: false, topTimer: null };
+
+function termEl(id) { return document.getElementById(id); }
+
+function termLine(parts, cls) {
+  const out = termEl('termOut');
+  const row = document.createElement('div');
+  row.className = 'term-line' + (cls ? ' ' + cls : '');
+  (Array.isArray(parts) ? parts : [parts]).forEach(p => {
+    const span = document.createElement('span');
+    if (Array.isArray(p)) { span.textContent = p[0]; if (p[1]) span.className = p[1]; }
+    else span.textContent = p;
+    row.appendChild(span);
+  });
+  out.appendChild(row);
+  while (out.childElementCount > 1500) out.removeChild(out.firstChild);
+  out.scrollTop = out.scrollHeight;
+  return row;
+}
+const tOut  = (s, c) => termLine(c ? [[s, c]] : s);
+const tErr  = (s) => termLine([[s, 't-err']], 'wrap');
+const tOk   = (s) => termLine([[s, 't-ok']], 'wrap');
+const tWarn = (s) => termLine([[s, 't-warn']], 'wrap');
+const tDim  = (s) => termLine([[s, 't-dim']], 'wrap');
+const pad = (s, n) => { s = String(s ?? ''); return s.length >= n ? s.slice(0, n - 1) + ' ' : s.padEnd(n); };
+
+function termUpdatePrompt() {
+  const lbl = termEl('termPromptLabel');
+  if (!lbl || !currentAdmin) return;
+  lbl.textContent = `${(currentAdmin.email || 'staff').split('@')[0]}@silo:~$`;
+}
+
+function termWelcomeOnce() {
+  if (termState.welcomed || !currentAdmin) return;
+  termState.welcomed = true;
+  termLine([['SILO TERMINAL', 't-acc'], [`  ·  ${currentAdmin.email}  ·  ${ROLES[currentAdmin.role]}`, 't-mut']]);
+  tDim("Type 'help' for the commands your role can run. Tab completes commands and company names.");
+  tOut('');
+}
+
+function termReset() {
+  stopTop();
+  termState.welcomed = false;
+  termState.history = [];
+  const out = termEl('termOut');
+  if (out) out.innerHTML = '';
+}
+
+// ---------- parsing helpers ----------
+function termTokenize(line) {
+  const out = []; const re = /"([^"]*)"|'([^']*)'|(\S+)/g; let m;
+  while ((m = re.exec(line))) out.push(m[1] ?? m[2] ?? m[3]);
+  return out;
+}
+
+function parseSize(text) {
+  const m = /^(\d+(?:\.\d+)?)\s*(mb|gb|tb)$/i.exec(String(text || '').trim());
+  if (!m) return null;
+  const n = parseFloat(m[1]);
+  const mult = { mb: 1024 ** 2, gb: GB, tb: TB }[m[2].toLowerCase()];
+  const bytes = Math.round(n * mult);
+  return bytes > 0 ? bytes : null;
+}
+
+function resolveCompany(q) {
+  if (!q) return { error: 'Missing company name or id.' };
+  const s = q.toLowerCase();
+  const exact = companiesCache.filter(c => c.id.toLowerCase() === s || (c.name || '').toLowerCase() === s);
+  if (exact.length === 1) return { c: exact[0] };
+  const part = companiesCache.filter(c => (c.name || '').toLowerCase().includes(s) || c.id.toLowerCase().startsWith(s));
+  if (part.length === 1) return { c: part[0] };
+  if (!part.length) return { error: `No company matches "${q}".` };
+  return { error: `"${q}" matches several companies: ${part.slice(0, 6).map(c => c.name).join(', ')}. Be more specific.` };
+}
+
+function resolveApplication(q) {
+  if (!q) return { error: 'Missing application id or company name.' };
+  const s = q.toLowerCase();
+  const pend = applicationsCache.filter(a => a.status === 'pending');
+  const hits = pend.filter(a => a.id.toLowerCase().startsWith(s) || (a.companyName || '').toLowerCase().includes(s));
+  if (hits.length === 1) return { a: hits[0] };
+  if (!hits.length) return { error: `No pending application matches "${q}".` };
+  return { error: `"${q}" matches several applications: ${hits.slice(0, 6).map(a => a.companyName || a.id).join(', ')}.` };
+}
+
+function usageBar(pct, width = 12) {
+  const filled = Math.round(pct * width);
+  return '█'.repeat(filled) + '░'.repeat(width - filled);
+}
+const pctClass = (p) => p >= 0.9 ? 't-err' : p >= 0.85 ? 't-warn' : 't-ok';
+const connClass = (s) => ({ live: 't-ok', idle: 't-warn', offline: 't-err', never: 't-dim' }[s]);
+
+// Every state-changing command writes an audit entry first. If the audit log
+// can't be written, the command is blocked.
+async function termAudit(action, target, line) {
+  try {
+    await db.collection('auditLogs').add({
+      uid: currentAdmin.uid, email: currentAdmin.email, role: currentAdmin.role,
+      action, target: target || null, command: line.slice(0, 300),
+      at: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    return true;
+  } catch (err) {
+    console.error('audit failed', err);
+    tErr('Audit log unavailable, so this command was not run. (Publish the auditLogs Firestore rule.)');
+    return false;
+  }
+}
+
+// ---------- commands ----------
+const TERM_COMMANDS = {
+  help: { min: 'viewer', usage: 'help', desc: 'List the commands your role can run', run: cmdHelp },
+  whoami: { min: 'viewer', usage: 'whoami', desc: 'Show your account and role', run: cmdWhoami },
+  clear: { min: 'viewer', usage: 'clear', desc: 'Clear the screen', run: () => { termEl('termOut').innerHTML = ''; } },
+  history: { min: 'viewer', usage: 'history', desc: 'Show your recent commands', run: () => {
+    termState.history.slice(-20).forEach((h, i) => tOut(`${String(i + 1).padStart(3)}  ${h}`)); } },
+  companies: { min: 'viewer', usage: 'companies [text|active|suspended|pending]', desc: 'List companies', run: cmdCompanies },
+  company: { min: 'viewer', usage: 'company <name|id>', desc: 'Full details for one company', run: cmdCompany },
+  usage: { min: 'viewer', usage: 'usage [name|id]', desc: 'Storage usage, fleet-wide or per company', run: cmdUsage },
+  health: { min: 'viewer', usage: 'health', desc: 'Connections, near-quota and suspended companies', run: cmdHealth },
+  top: { min: 'viewer', usage: 'top', desc: 'Live usage monitor (Ctrl+C to exit)', run: cmdTop },
+  apps: { min: 'viewer', usage: 'apps [pending|approved|rejected|all]', desc: 'List signup applications', run: cmdApps },
+  quota: { min: 'admin', usage: 'quota <company> <size> [--force]', desc: 'Set a quota, e.g. quota acme 500GB', run: cmdQuota },
+  suspend: { min: 'admin', usage: 'suspend <company>', desc: 'Suspend a company', run: (c) => cmdSetStatus(c, 'suspended') },
+  resume: { min: 'admin', usage: 'resume <company>', desc: 'Reactivate a company', run: (c) => cmdSetStatus(c, 'active') },
+  'rotate-key': { min: 'admin', usage: 'rotate-key <company>', desc: 'Issue a new API key (old key stops working)', run: cmdRotateKey },
+  approve: { min: 'admin', usage: 'approve <application> [plan] [size] --verified', desc: 'Approve an application and onboard it', run: cmdApprove },
+  reject: { min: 'admin', usage: 'reject <application> [reason…]', desc: 'Reject an application', run: cmdReject },
+  team: { min: 'owner', usage: 'team', desc: 'List staff and pending invites', run: cmdTeam },
+  invite: { min: 'owner', usage: 'invite <email> <viewer|admin|owner>', desc: 'Invite an employee', run: cmdInvite },
+  role: { min: 'owner', usage: 'role <email> <viewer|admin|owner>', desc: "Change an employee's role", run: cmdRole },
+  remove: { min: 'owner', usage: 'remove <email> --yes', desc: "Remove an employee's access", run: cmdRemove },
+  'delete-company': { min: 'owner', usage: 'delete-company <company> --yes', desc: 'Permanently delete a company record', run: cmdDeleteCompany },
+  audit: { min: 'owner', usage: 'audit [count]', desc: 'Show recent audit log entries', run: cmdAudit }
+};
+
+function cmdHelp() {
+  const rank = TERM_RANK[currentAdmin.role];
+  tOut('Commands available to you:', 't-mut');
+  Object.entries(TERM_COMMANDS).filter(([, c]) => TERM_RANK[c.min] <= rank).forEach(([, c]) => {
+    termLine([[pad(c.usage, 52), 't-acc'], [c.desc, 't-mut']]);
+  });
+  if (rank < 3) tDim('Commands needing a higher role are hidden.');
+  tDim('Company names can be partial. Quote names with spaces: quota "Acme Ltd" 1TB');
+}
+
+function cmdWhoami() {
+  tOut(`${currentAdmin.email}`);
+  termLine([['role   ', 't-mut'], [ROLES[currentAdmin.role], 't-acc']]);
+  termLine([['uid    ', 't-mut'], currentAdmin.uid]);
+}
+
+function cmdCompanies({ args }) {
+  const q = (args[0] || '').toLowerCase();
+  let rows = [...companiesCache];
+  if (['active', 'suspended', 'pending'].includes(q)) rows = rows.filter(c => c.status === q);
+  else if (q) rows = rows.filter(c => `${c.name} ${c.contactEmail} ${c.id}`.toLowerCase().includes(q));
+  if (!rows.length) { tDim('No companies found.'); return; }
+  termLine([[pad('NAME', 26) + pad('PLAN', 9) + pad('USAGE', 20) + pad('STATUS', 11) + 'CONNECTION', 't-dim']]);
+  rows.forEach(c => {
+    const pct = usagePct(c), cs = connectionStatus(c);
+    termLine([pad(c.name, 26), pad(PLANS[c.plan]?.label || c.plan, 9),
+      [usageBar(pct, 10) + ' ' + pad((pct * 100).toFixed(0) + '%', 6), pctClass(pct)],
+      [pad(c.status, 11), c.status === 'active' ? 't-ok' : 't-warn'],
+      [CONN_LABELS[cs], connClass(cs)]]);
+  });
+  tDim(`${rows.length} compan${rows.length === 1 ? 'y' : 'ies'}`);
+}
+
+function cmdCompany({ args }) {
+  const r = resolveCompany(args[0]); if (r.error) return tErr(r.error);
+  const c = r.c, pct = usagePct(c), cs = connectionStatus(c);
+  const row = (k, v, cls) => termLine([[pad(k, 14), 't-mut'], [String(v ?? '—'), cls]]);
+  row('name', c.name, 't-acc'); row('id', c.id); row('contact', c.contactEmail);
+  row('plan', PLANS[c.plan]?.label || c.plan);
+  row('status', c.status, c.status === 'active' ? 't-ok' : 't-warn');
+  row('quota', formatBytes(c.quotaBytes));
+  row('used', `${formatBytes(c.usedBytes)}  ${usageBar(pct)} ${(pct * 100).toFixed(1)}%`, pctClass(pct));
+  row('connection', `${CONN_LABELS[cs]} (${timeAgo(c.lastSeenAt)})`, connClass(cs));
+  row('api key', c.apiKeyPrefix); row('key issued', formatDate(c.apiKeyCreatedAt));
+  row('onboarded', formatDate(c.createdAt));
+  row('client portal', c.portalLinked ? `linked (${c.portalEmail || 'unknown'})` : 'not linked');
+}
+
+function cmdUsage({ args }) {
+  if (args[0]) {
+    const r = resolveCompany(args[0]); if (r.error) return tErr(r.error);
+    const pct = usagePct(r.c);
+    termLine([[pad(r.c.name, 26), ''], [usageBar(pct, 20) + ` ${(pct * 100).toFixed(1)}%  `, pctClass(pct)],
+      `${formatBytes(r.c.usedBytes)} / ${formatBytes(r.c.quotaBytes)}`]);
+    return;
+  }
+  const used = companiesCache.reduce((s, c) => s + (c.usedBytes || 0), 0);
+  const alloc = companiesCache.reduce((s, c) => s + (c.quotaBytes || 0), 0);
+  termLine([['Fleet  ', 't-mut'], `${formatBytes(used)} used of ${formatBytes(alloc)} allocated across ${companiesCache.length} companies`]);
+  [...companiesCache].sort((a, b) => usagePct(b) - usagePct(a)).slice(0, 10).forEach(c => {
+    const pct = usagePct(c);
+    termLine([pad(c.name, 26), [usageBar(pct, 16) + ' ' + pad((pct * 100).toFixed(0) + '%', 6), pctClass(pct)], `${formatBytes(c.usedBytes)} / ${formatBytes(c.quotaBytes)}`]);
+  });
+}
+
+function cmdHealth() {
+  const counts = { live: 0, idle: 0, offline: 0, never: 0 };
+  companiesCache.forEach(c => counts[connectionStatus(c)]++);
+  termLine([['Connections  ', 't-mut'], [`${counts.live} live`, 't-ok'], '  ', [`${counts.idle} idle`, 't-warn'], '  ',
+    [`${counts.offline} offline`, 't-err'], '  ', [`${counts.never} never connected`, 't-dim']]);
+  const near = companiesCache.filter(c => usagePct(c) >= 0.85);
+  const susp = companiesCache.filter(c => c.status === 'suspended');
+  const off = companiesCache.filter(c => connectionStatus(c) === 'offline');
+  if (near.length) { tWarn(`Near quota (${near.length}):`); near.forEach(c => termLine(['  ' + pad(c.name, 26), [(usagePct(c) * 100).toFixed(0) + '%', pctClass(usagePct(c))]])); }
+  if (off.length) { tWarn(`Offline (${off.length}):`); off.forEach(c => termLine(['  ' + pad(c.name, 26), [`last seen ${timeAgo(c.lastSeenAt)}`, 't-mut']])); }
+  if (susp.length) { tWarn(`Suspended (${susp.length}): ` + susp.map(c => c.name).join(', ')); }
+  const pend = applicationsCache.filter(a => a.status === 'pending').length;
+  if (pend) tWarn(`${pend} application${pend === 1 ? '' : 's'} waiting for review (run: apps)`);
+  if (!near.length && !off.length && !susp.length && !pend) tOk('All clear.');
+}
+
+function stopTop() {
+  if (termState.topTimer) { clearInterval(termState.topTimer); termState.topTimer = null; }
+}
+
+function cmdTop() {
+  const row = termLine('', '');
+  const draw = () => {
+    const cs = [...companiesCache].sort((a, b) => usagePct(b) - usagePct(a)).slice(0, 15);
+    const used = companiesCache.reduce((s, c) => s + (c.usedBytes || 0), 0);
+    const alloc = companiesCache.reduce((s, c) => s + (c.quotaBytes || 0), 0);
+    const lines = [`silo top  ·  ${new Date().toLocaleTimeString()}  ·  ${formatBytes(used)} / ${formatBytes(alloc)}  ·  Ctrl+C to exit`, '',
+      pad('NAME', 26) + pad('USAGE', 20) + pad('STATUS', 11) + 'CONNECTION'];
+    cs.forEach(c => {
+      const pct = usagePct(c);
+      lines.push(pad(c.name, 26) + pad(usageBar(pct, 10) + ' ' + (pct * 100).toFixed(0) + '%', 20) + pad(c.status, 11) + `${CONN_LABELS[connectionStatus(c)]} · ${timeAgo(c.lastSeenAt)}`);
+    });
+    row.textContent = lines.join('\n');
+  };
+  draw();
+  stopTop();
+  termState.topTimer = setInterval(draw, 1000);
+}
+
+function cmdApps({ args }) {
+  const st = (args[0] || 'pending').toLowerCase();
+  const rows = applicationsCache.filter(a => st === 'all' || a.status === st);
+  if (!rows.length) { tDim(`No ${st} applications.`); return; }
+  termLine([[pad('ID', 10) + pad('COMPANY', 26) + pad('PLAN', 9) + pad('STATUS', 10) + 'SUBMITTED', 't-dim']]);
+  rows.forEach(a => termLine([[pad(a.id.slice(0, 8), 10), 't-acc'], pad(a.companyName, 26),
+    pad(PLANS[a.requestedPlan]?.label || a.requestedPlan, 9), pad(a.status, 10), formatDate(a.submittedAt)]));
+}
+
+async function cmdQuota({ args, flags, line }) {
+  const r = resolveCompany(args[0]); if (r.error) return tErr(r.error);
+  const bytes = parseSize(args[1]);
+  if (!bytes) return tErr('Give a size like 500GB, 1.5TB or 800MB.');
+  if (bytes < (r.c.usedBytes || 0) && !flags.has('--force')) {
+    return tErr(`${r.c.name} already uses ${formatBytes(r.c.usedBytes)}. Re-run with --force to set a lower quota.`);
+  }
+  if (!(await termAudit('quota', r.c.id, line))) return;
+  await db.collection('companies').doc(r.c.id).update({ quotaBytes: bytes });
+  tOk(`${r.c.name}: quota ${formatBytes(r.c.quotaBytes)} → ${formatBytes(bytes)}`);
+}
+
+async function cmdSetStatus({ args, line }, status) {
+  const r = resolveCompany(args[0]); if (r.error) return tErr(r.error);
+  if (r.c.status === status) return tDim(`${r.c.name} is already ${status}.`);
+  if (!(await termAudit(status === 'suspended' ? 'suspend' : 'resume', r.c.id, line))) return;
+  await db.collection('companies').doc(r.c.id).update({ status });
+  tOk(`${r.c.name} is now ${status}.`);
+}
+
+async function cmdRotateKey({ args, line }) {
+  const r = resolveCompany(args[0]); if (r.error) return tErr(r.error);
+  if (!(await termAudit('rotate-key', r.c.id, line))) return;
+  const key = 'sk_live_' + randomKeySuffix(32);
+  await db.collection('companies').doc(r.c.id).update({
+    apiKeyHash: await sha256Hex(key),
+    apiKeyPrefix: key.slice(0, 16) + '…',
+    apiKeyCreatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  });
+  tOk(`New API key for ${r.c.name}. The old key no longer works.`);
+  termLine([[key, 't-acc']], 'wrap');
+  tWarn("Shown once. Only a hash is stored. Copy it now, then run 'clear'.");
+}
+
+async function cmdApprove({ args, flags, line }) {
+  const r = resolveApplication(args[0]); if (r.error) return tErr(r.error);
+  const a = r.a;
+  if (!flags.has('--verified')) {
+    return tErr(`Confirm you checked the applicant's identity and legitimacy by re-running with --verified.`);
+  }
+  const plan = (args[1] || (PLANS[a.requestedPlan] ? a.requestedPlan : 'starter')).toLowerCase();
+  if (!PLANS[plan]) return tErr(`Unknown plan "${plan}". Use: ${Object.keys(PLANS).join(', ')}.`);
+  let quotaBytes = PLANS[plan].quotaBytes;
+  if (plan === 'custom') {
+    quotaBytes = parseSize(args[2]);
+    if (!quotaBytes) return tErr('Custom plan needs a size: approve <application> custom 2TB --verified');
+  }
+  if (!(await termAudit('approve', a.id, line))) return;
+  const key = 'sk_live_' + randomKeySuffix(32);
+  const docRef = db.collection('companies').doc();
+  await docRef.set({
+    name: a.companyName || 'Untitled', contactEmail: a.contactEmail || null, plan, quotaBytes, usedBytes: 0,
+    status: 'active', apiKeyHash: await sha256Hex(key), apiKeyPrefix: key.slice(0, 16) + '…',
+    apiKeyCreatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    authUid: a.applicantUid || null, portalLinked: !!a.applicantUid,
+    portalEmail: a.applicantUid ? (a.contactEmail || null) : null
+  });
+  await db.collection('applications').doc(a.id).update({
+    status: 'approved', companyId: docRef.id,
+    reviewedAt: firebase.firestore.FieldValue.serverTimestamp(), reviewedBy: currentAdmin.email
+  });
+  tOk(`${a.companyName || 'Applicant'} approved on the ${PLANS[plan].label} plan (${formatBytes(quotaBytes)}).`);
+  termLine([[key, 't-acc']], 'wrap');
+  tWarn("API key shown once. Copy it now, then run 'clear'.");
+}
+
+async function cmdReject({ args, line }) {
+  const r = resolveApplication(args[0]); if (r.error) return tErr(r.error);
+  const reason = args.slice(1).join(' ').trim();
+  if (!(await termAudit('reject', r.a.id, line))) return;
+  await db.collection('applications').doc(r.a.id).update({
+    status: 'rejected', rejectionReason: reason || null,
+    reviewedAt: firebase.firestore.FieldValue.serverTimestamp(), reviewedBy: currentAdmin.email
+  });
+  tOk(`${r.a.companyName || 'Application'} rejected.`);
+}
+
+function cmdTeam() {
+  if (!adminsCache.length) return tDim('Loading team… try again in a moment.');
+  [...adminsCache].sort((a, b) => (a.email || a.id).localeCompare(b.email || b.id)).forEach(m =>
+    termLine([pad(m.email || m.id, 34), [pad(ROLES[normalizeRole(m.role)], 9), 't-acc'],
+      [m.lastLoginAt ? `signed in ${timeAgo(m.lastLoginAt)}` : 'never signed in', 't-mut'],
+      m.id === currentAdmin.uid ? [' (you)', 't-acc'] : '']));
+  invitesCache.forEach(i => termLine([[pad(i.email || i.id, 34), 't-warn'], [pad(ROLES[i.role] || i.role, 9), 't-acc'], ['invite pending', 't-mut']]));
+}
+
+async function cmdInvite({ args, line }) {
+  const email = (args[0] || '').toLowerCase(), role = (args[1] || '').toLowerCase();
+  const ok = /^[^\s@'"<>\\\/]+@[^\s@'"<>\\\/]+\.[^\s@'"<>\\\/]+$/.test(email);
+  if (!ok) return tErr('Usage: invite <email> <viewer|admin|owner>');
+  if (!ROLES[role]) return tErr('Role must be viewer, admin or owner.');
+  if (STAFF_EMAIL_DOMAIN && !email.endsWith('@' + STAFF_EMAIL_DOMAIN)) return tErr(`Only @${STAFF_EMAIL_DOMAIN} addresses can be invited.`);
+  if (adminsCache.some(a => (a.email || '').toLowerCase() === email)) return tErr('That person already has access.');
+  if (!(await termAudit('invite', email, line))) return;
+  await db.collection('adminInvites').doc(email).set({
+    email, role, invitedBy: currentAdmin.email, createdAt: firebase.firestore.FieldValue.serverTimestamp()
+  });
+  tOk(`Invite created for ${email} as ${ROLES[role]}. They sign in with Google using that address.`);
+}
+
+function findMember(email) {
+  return adminsCache.find(a => (a.email || '').toLowerCase() === String(email || '').toLowerCase());
+}
+const termOwnerCount = () => adminsCache.filter(a => normalizeRole(a.role) === 'owner').length;
+
+async function cmdRole({ args, line }) {
+  const m = findMember(args[0]); const role = (args[1] || '').toLowerCase();
+  if (!m) return tErr('No staff member with that email. Run: team');
+  if (!ROLES[role]) return tErr('Role must be viewer, admin or owner.');
+  if (m.id === currentAdmin.uid) return tErr("You can't change your own role.");
+  if (normalizeRole(m.role) === 'owner' && role !== 'owner' && termOwnerCount() <= 1) return tErr('There must be at least one owner.');
+  if (!(await termAudit('role', m.email, line))) return;
+  await db.collection('admins').doc(m.id).update({ role });
+  tOk(`${m.email} is now ${ROLES[role]}.`);
+}
+
+async function cmdRemove({ args, flags, line }) {
+  const m = findMember(args[0]);
+  if (!m) return tErr('No staff member with that email. Run: team');
+  if (m.id === currentAdmin.uid) return tErr("You can't remove yourself.");
+  if (normalizeRole(m.role) === 'owner' && termOwnerCount() <= 1) return tErr('There must be at least one owner.');
+  if (!flags.has('--yes')) return tWarn(`This removes ${m.email} immediately. Re-run with --yes to confirm.`);
+  if (!(await termAudit('remove', m.email, line))) return;
+  await db.collection('admins').doc(m.id).delete();
+  tOk(`Access removed for ${m.email}.`);
+}
+
+async function cmdDeleteCompany({ args, flags, line }) {
+  const r = resolveCompany(args[0]); if (r.error) return tErr(r.error);
+  if (!flags.has('--yes')) {
+    return tWarn(`This permanently deletes ${r.c.name}'s workspace record, quota and API key. Files already in Storage are not removed. Re-run with --yes to confirm.`);
+  }
+  if (!(await termAudit('delete-company', r.c.id, line + ` [${r.c.name}]`))) return;
+  await db.collection('companies').doc(r.c.id).delete();
+  tOk(`${r.c.name} deleted.`);
+}
+
+async function cmdAudit({ args }) {
+  const n = Math.min(100, Math.max(1, parseInt(args[0], 10) || 20));
+  const snap = await db.collection('auditLogs').orderBy('at', 'desc').limit(n).get();
+  if (snap.empty) return tDim('No audit entries yet.');
+  snap.docs.reverse().forEach(d => {
+    const e = d.data(); const t = e.at?.toDate ? e.at.toDate().toLocaleString() : '…';
+    termLine([[pad(t, 22), 't-dim'], [pad(e.email, 28), 't-mut'], [pad(e.role, 7), 't-acc'], e.command]);
+  });
+}
+
+// ---------- runner ----------
+async function termRun(rawLine) {
+  const line = rawLine.trim();
+  if (!line || !currentAdmin) return;
+  stopTop();
+  termLine([[termEl('termPromptLabel').textContent + ' ', 't-acc'], line]);
+  if (termState.history[termState.history.length - 1] !== line) termState.history.push(line);
+  termState.histIdx = termState.history.length;
+
+  const tokens = termTokenize(line);
+  const name = tokens[0].toLowerCase();
+  const flags = new Set(tokens.slice(1).filter(t => t.startsWith('--')).map(t => t.toLowerCase()));
+  const args = tokens.slice(1).filter(t => !t.startsWith('--'));
+  const cmd = TERM_COMMANDS[name];
+  if (!cmd) { tErr(`command not found: ${name}. Type 'help'.`); return; }
+  if (TERM_RANK[currentAdmin.role] < TERM_RANK[cmd.min]) {
+    tErr(`permission denied: '${name}' needs ${ROLES[cmd.min]} access. You are ${ROLES[currentAdmin.role]}.`);
+    return;
+  }
+  termState.busy = true;
+  try {
+    await cmd.run({ args, flags, line });
+  } catch (err) {
+    console.error(err);
+    tErr(err.code === 'permission-denied' ? 'Denied by Firestore rules.' : 'Command failed: ' + (err.message || 'unknown error'));
+  } finally {
+    termState.busy = false;
+  }
+}
+
+// ---------- input handling ----------
+function termComplete(input) {
+  const val = input.value;
+  const endsSpace = /\s$/.test(val);
+  const tokens = termTokenize(val);
+  const rank = TERM_RANK[currentAdmin?.role] || 0;
+  if (tokens.length === 0 || (tokens.length === 1 && !endsSpace)) {
+    const prefix = (tokens[0] || '').toLowerCase();
+    const hits = Object.keys(TERM_COMMANDS).filter(k => TERM_RANK[TERM_COMMANDS[k].min] <= rank && k.startsWith(prefix));
+    if (hits.length === 1) input.value = hits[0] + ' ';
+    else if (hits.length > 1) tDim(hits.join('   '));
+    return;
+  }
+  const cmd = TERM_COMMANDS[tokens[0].toLowerCase()];
+  if (!cmd || !/<?(company|name)/.test(cmd.usage)) return;
+  const prefix = endsSpace ? '' : tokens[tokens.length - 1].toLowerCase();
+  const hits = companiesCache.filter(c => (c.name || '').toLowerCase().startsWith(prefix));
+  if (hits.length === 1) {
+    const nm = hits[0].name;
+    const head = endsSpace ? val : val.slice(0, val.lastIndexOf(tokens[tokens.length - 1]));
+    input.value = head + (/\s/.test(nm) ? `"${nm}"` : nm) + ' ';
+  } else if (hits.length > 1) tDim(hits.map(c => c.name).join('   '));
+}
+
+(function initTerminal() {
+  const input = termEl('termInput');
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const v = input.value; input.value = '';
+      if (termState.busy) return;
+      termRun(v);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (termState.histIdx > 0) input.value = termState.history[--termState.histIdx] || '';
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      termState.histIdx = Math.min(termState.history.length, termState.histIdx + 1);
+      input.value = termState.history[termState.histIdx] || '';
+    } else if (e.key === 'Tab') {
+      e.preventDefault(); termComplete(input);
+    } else if (e.ctrlKey && e.key.toLowerCase() === 'c') {
+      e.preventDefault(); stopTop(); input.value = ''; tDim('^C');
+    } else if (e.ctrlKey && e.key.toLowerCase() === 'l') {
+      e.preventDefault(); termEl('termOut').innerHTML = '';
+    }
+  });
+  termEl('termChips').addEventListener('click', (e) => {
+    const cmd = e.target.closest('.term-chip')?.dataset.cmd;
+    if (!cmd) return;
+    if (cmd === '^C') { stopTop(); tDim('^C'); } else termRun(cmd);
+  });
+})();
 </script>
 </body>
 </html>
