@@ -762,6 +762,16 @@
   .term-prompt-row{display:flex; align-items:center; gap:8px; padding:10px 16px; border-top:1px solid var(--border-soft); font-family:var(--font-mono); font-size:12.5px;}
   .term-prompt-label{color:var(--accent); white-space:nowrap;}
   .term-input{flex:1; min-width:0; background:transparent; border:none; outline:none; color:var(--text); font-family:var(--font-mono); font-size:13px;}
+
+  .drop-zone{border:1px dashed var(--border); border-radius:8px; padding:18px; text-align:center; font-size:12.5px; color:var(--text-muted); background:var(--surface-2);}
+  .drop-zone b{color:var(--text);}
+  .drop-actions{display:flex; gap:8px; justify-content:center; margin-top:10px; flex-wrap:wrap;}
+  .file-list{max-height:180px; overflow:auto; font-size:11.5px; font-family:monospace; color:var(--text-muted); border:1px solid var(--border); border-radius:6px; padding:8px 10px; margin-top:10px;}
+  .file-list div{display:flex; justify-content:space-between; gap:12px; padding:2px 0;}
+  .progress{height:6px; background:var(--surface-2); border-radius:4px; overflow:hidden; margin-top:10px;}
+  .progress > span{display:block; height:100%; width:0; background:#C89B4A; transition:width .2s;}
+  .site-url{font-family:monospace; font-size:12px; word-break:break-all; color:#C89B4A;}
+  .dns-box{font-family:monospace; font-size:11.5px; background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:10px; line-height:1.7; word-break:break-all;}
 </style>
 </head>
 <body>
@@ -830,6 +840,10 @@
         <svg viewBox="0 0 16 16" fill="none"><path d="M8 2L3 5v6l5 3 5-3V5L8 2z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M6 7.5l1.5 1.5L10.5 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
         Applications
         <span class="nav-badge hidden" id="applicationsBadge">0</span>
+      </button>
+      <button class="nav-item" data-page="hosting">
+        <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.3"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12" stroke="currentColor" stroke-width="1.3"/></svg>
+        Hosting
       </button>
       <button class="nav-item" id="navTerminal" data-page="terminal">
         <svg viewBox="0 0 16 16" fill="none"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M4.5 6l2 2-2 2M8 10.5h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -948,6 +962,36 @@
         <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.3"/></svg>
         <h3>No matches</h3>
         <p>No companies match this search or filter.</p>
+      </div>
+    </section>
+
+    <!-- ===== HOSTING PAGE ===== -->
+    <section class="page" id="page-hosting">
+      <div class="page-head">
+        <div>
+          <div class="page-title">Hosting</div>
+          <div class="page-sub">Static websites hosted for your companies. Upload files or a .zip, publish, and attach a custom domain. Site files count toward the company's storage quota.</div>
+        </div>
+      </div>
+      <div class="section-bar">
+        <div class="search-wrap">
+          <svg viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.3"/><path d="M11 11L14.5 14.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+          <input type="text" id="siteSearch" placeholder="Search sites…">
+        </div>
+        <div class="bar-actions">
+          <button class="btn btn-primary" id="newSiteBtn" style="width:auto; padding:9px 16px;">+ New site</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Site</th><th>Company</th><th>Size</th><th>Domain</th><th>Status</th><th>Published</th></tr></thead>
+          <tbody id="siteTableBody"></tbody>
+        </table>
+      </div>
+      <div id="sitesEmpty" class="empty-state hidden">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.3"/></svg>
+        <h3>No sites yet</h3>
+        <p>Create a site, upload an index.html (or a .zip of your site) and publish it.</p>
       </div>
     </section>
 
@@ -1080,6 +1124,8 @@
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.14.0/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.14.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.14.0/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.0/firebase-storage-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
 <script>
@@ -1131,9 +1177,16 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 const db = firebase.firestore();
+const storage = firebase.storage();
 
 // Cloud Functions HTTP API that companies integrate against (see functions/index.js).
 const SILO_API_BASE = "https://us-east1-newstart-64c43.cloudfunctions.net/siloApi";
+
+// Public base URL where hosted sites are served (Firebase Hosting rewrite /s/** -> siloSites function).
+// Change this if you serve sites from another domain, e.g. "https://sites.silo.storage/s".
+const SITES_BASE_URL = "https://newstart-64c43.web.app/s";
+// Hostname customers point their CNAME at for custom domains.
+const SITES_CNAME_TARGET = "newstart-64c43.web.app";
 
 // ---------- Plans ----------
 const GB = 1024 ** 3;
@@ -1436,6 +1489,7 @@ auth.onAuthStateChanged(async (user) => {
     applyRole();
     startCompaniesListener();
     startApplicationsListener();
+    startSitesListener();
     resetIdleTimer();
 
     // Revoking or changing this account's access takes effect immediately.
@@ -1469,6 +1523,7 @@ function showLogin() {
   if (unsubscribeCompanies) { unsubscribeCompanies(); unsubscribeCompanies = null; }
   companiesCache = [];
   if (unsubscribeApplications) { unsubscribeApplications(); unsubscribeApplications = null; }
+  if (unsubscribeSites) { unsubscribeSites(); unsubscribeSites = null; }
   applicationsCache = [];
   if (unsubscribeSelfAdmin) { unsubscribeSelfAdmin(); unsubscribeSelfAdmin = null; }
   stopTeamListeners();
@@ -1546,6 +1601,414 @@ function startApplicationsListener() {
         toast('Could not load applications. Check your connection.', true);
       }
     );
+}
+
+// ============================================================
+// HOSTING — static website hosting for companies
+// Files live in Storage at sites/{siteId}/v{version}/{path}; metadata in
+// Firestore `sites/{siteId}` (doc id == slug). The siloSites Cloud Function
+// (functions/siloSites.js) serves them. See hosting-setup/README.md.
+// ============================================================
+let sitesCache = [];
+let unsubscribeSites = null;
+let openSiteId = null;
+let siteSearchQuery = '';
+let pendingSiteFiles = null;   // [{ path, blob, size, contentType }]
+const RESERVED_SLUGS = ['admin','api','www','app','s','static','assets','silo','console','login','mail'];
+const MIME = {
+  html:'text/html; charset=utf-8', htm:'text/html; charset=utf-8', css:'text/css; charset=utf-8',
+  js:'application/javascript; charset=utf-8', mjs:'application/javascript; charset=utf-8',
+  json:'application/json; charset=utf-8', txt:'text/plain; charset=utf-8', xml:'application/xml; charset=utf-8',
+  svg:'image/svg+xml', png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', webp:'image/webp',
+  avif:'image/avif', ico:'image/x-icon', woff:'font/woff', woff2:'font/woff2', ttf:'font/ttf', otf:'font/otf',
+  mp4:'video/mp4', webm:'video/webm', mp3:'audio/mpeg', pdf:'application/pdf', webmanifest:'application/manifest+json', map:'application/json'
+};
+function mimeFor(path) { return MIME[(path.split('.').pop() || '').toLowerCase()] || 'application/octet-stream'; }
+function siteUrl(s) { return `${SITES_BASE_URL}/${s.id}/`; }
+function slugify(t) { return (t || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40); }
+function validSlug(t) { return /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(t) && !RESERVED_SLUGS.includes(t); }
+function validDomain(d) { return /^(?!-)([a-z0-9-]{1,63}\.)+[a-z]{2,}$/.test(d); }
+
+function startSitesListener() {
+  if (unsubscribeSites) unsubscribeSites();
+  unsubscribeSites = db.collection('sites').orderBy('createdAt', 'desc').onSnapshot(
+    (snap) => {
+      sitesCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderSites();
+      if (openSiteId) renderSiteSlideover();
+    },
+    (err) => { console.error('sites listener error', err); toast('Could not load sites. Check your connection.', true); }
+  );
+}
+
+function renderSites() {
+  const body = document.getElementById('siteTableBody');
+  if (!body) return;
+  const q = siteSearchQuery.toLowerCase();
+  const list = sitesCache.filter(s => !q || (s.id + ' ' + (s.name || '') + ' ' + (s.companyName || '') + ' ' + (s.customDomain || '')).toLowerCase().includes(q));
+  document.getElementById('sitesEmpty').classList.toggle('hidden', list.length > 0);
+  body.innerHTML = list.map(s => `
+    <tr onclick="openSiteDetail('${s.id}')" style="cursor:pointer;">
+      <td><b>${escapeHtml(s.name || s.id)}</b><div style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(s.id)}</div></td>
+      <td>${escapeHtml(s.companyName || '—')}</td>
+      <td>${formatBytes(s.totalBytes || 0)}<div style="font-size:11.5px; color:var(--text-muted);">${(s.files || []).length} files</div></td>
+      <td>${s.customDomain ? escapeHtml(s.customDomain) : '<span style="color:var(--text-dim);">—</span>'}</td>
+      <td><span class="status-pill ${s.status === 'live' ? 'active' : s.status === 'suspended' ? 'suspended' : 'pending'}">${s.status || 'draft'}</span></td>
+      <td>${s.publishedAt ? timeAgo(s.publishedAt) : '—'}</td>
+    </tr>`).join('');
+}
+document.getElementById('siteSearch').addEventListener('input', (e) => { siteSearchQuery = e.target.value.trim(); renderSites(); });
+document.getElementById('newSiteBtn').addEventListener('click', () => openNewSiteModal());
+
+// ---------- Collecting files (zip, folder or individual files) ----------
+function stripCommonRoot(files) {
+  if (!files.length || files.some(f => f.path === 'index.html')) return files;
+  const first = files[0].path.split('/')[0];
+  if (files.every(f => f.path.includes('/') && f.path.split('/')[0] === first)) {
+    return files.map(f => ({ ...f, path: f.path.slice(first.length + 1) }));
+  }
+  return files;
+}
+
+async function collectSiteFiles(fileList) {
+  const arr = Array.from(fileList);
+  let out = [];
+  if (arr.length === 1 && /\.zip$/i.test(arr[0].name)) {
+    const zip = await JSZip.loadAsync(arr[0]);
+    for (const [name, entry] of Object.entries(zip.files)) {
+      if (entry.dir || name.startsWith('__MACOSX/') || name.split('/').pop().startsWith('.')) continue;
+      const blob = await entry.async('blob');
+      out.push({ path: name, blob, size: blob.size, contentType: mimeFor(name) });
+    }
+  } else {
+    out = arr.map(f => ({
+      path: (f.webkitRelativePath || f.name),
+      blob: f, size: f.size, contentType: f.type || mimeFor(f.name)
+    }));
+  }
+  out = out.filter(f => !f.path.split('/').some(seg => seg === '..' || seg === '.git' || seg === 'node_modules'));
+  out = stripCommonRoot(out);
+  out.forEach(f => { f.path = f.path.replace(/^\/+/, ''); f.contentType = mimeFor(f.path) === 'application/octet-stream' ? f.contentType : mimeFor(f.path); });
+  return out;
+}
+
+async function onSiteFilesPicked(input) {
+  if (!input.files.length) return;
+  try {
+    pendingSiteFiles = await collectSiteFiles(input.files);
+  } catch (e) { console.error(e); toast('Could not read those files.', true); return; }
+  renderPendingFiles();
+}
+
+function renderPendingFiles() {
+  const box = document.getElementById('pendingFiles');
+  if (!box) return;
+  if (!pendingSiteFiles || !pendingSiteFiles.length) { box.innerHTML = ''; return; }
+  const total = pendingSiteFiles.reduce((a, f) => a + f.size, 0);
+  const hasIndex = pendingSiteFiles.some(f => f.path === 'index.html');
+  box.innerHTML = `
+    <div class="field-hint" style="margin-top:10px;">${pendingSiteFiles.length} files · ${formatBytes(total)}${hasIndex ? '' : ' — <span style="color:#E8A99F;">no index.html at the root</span>'}</div>
+    <div class="file-list">${pendingSiteFiles.slice(0, 200).map(f => `<div><span>${escapeHtml(f.path)}</span><span>${formatBytes(f.size)}</span></div>`).join('')}${pendingSiteFiles.length > 200 ? `<div>… and ${pendingSiteFiles.length - 200} more</div>` : ''}</div>`;
+}
+
+function fileDropHtml() {
+  return `
+    <div class="drop-zone">
+      <b>Choose your site</b><br>A .zip, a folder, or individual files. Needs an index.html at the root.
+      <div class="drop-actions">
+        <button type="button" class="btn btn-ghost" style="width:auto; padding:7px 12px; font-size:12px;" onclick="document.getElementById('pickZip').click()">Zip / files</button>
+        <button type="button" class="btn btn-ghost" style="width:auto; padding:7px 12px; font-size:12px;" onclick="document.getElementById('pickDir').click()">Folder</button>
+      </div>
+      <input type="file" id="pickZip" multiple class="hidden" onchange="onSiteFilesPicked(this)">
+      <input type="file" id="pickDir" webkitdirectory class="hidden" onchange="onSiteFilesPicked(this)">
+    </div>
+    <div id="pendingFiles"></div>
+    <div class="progress hidden" id="deployProgress"><span id="deployBar"></span></div>`;
+}
+
+// ---------- New site ----------
+function openNewSiteModal() {
+  if (!requireWrite()) return;
+  const active = companiesCache.filter(c => c.status === 'active');
+  if (!active.length) { toast('Onboard an active company first.', true); return; }
+  pendingSiteFiles = null;
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal">
+        <div class="modal-head"><div class="modal-title">New site</div><button class="modal-close" onclick="closeModal()">&times;</button></div>
+        <div class="modal-body">
+          <div class="field"><label for="siteCompany">Company</label>
+            <select id="siteCompany" style="width:100%;">${active.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}</select></div>
+          <div class="field"><label for="siteName">Site name</label><input type="text" id="siteName" placeholder="e.g. Kagiso Logistics website" oninput="document.getElementById('siteSlug').value = slugify(this.value)"></div>
+          <div class="field"><label for="siteSlug">Address</label><input type="text" id="siteSlug" placeholder="kagiso-logistics">
+            <div class="field-hint">Will be served at ${escapeHtml(SITES_BASE_URL)}/<b>address</b>/</div></div>
+          <div class="field">${fileDropHtml()}</div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-primary" style="width:auto; padding:11px 20px;" id="createSiteBtn" onclick="submitNewSite()">Create &amp; publish</button>
+        </div>
+      </div>
+    </div>`;
+  setTimeout(() => document.getElementById('siteName')?.focus(), 50);
+}
+
+function setProgress(done, total) {
+  const wrap = document.getElementById('deployProgress'); const bar = document.getElementById('deployBar');
+  if (!wrap || !bar) return;
+  wrap.classList.remove('hidden');
+  bar.style.width = total ? Math.round(done / total * 100) + '%' : '0';
+}
+
+async function uploadSiteVersion(siteId, version, files) {
+  const base = `sites/${siteId}/v${version}/`;
+  const total = files.reduce((a, f) => a + f.size, 0) || 1;
+  const sent = new Array(files.length).fill(0);
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length) {
+      const i = next++;
+      const f = files[i];
+      await new Promise((resolve, reject) => {
+        const task = storage.ref(base + f.path).put(f.blob, { contentType: f.contentType });
+        task.on('state_changed', (sn) => { sent[i] = sn.bytesTransferred; setProgress(sent.reduce((a, b) => a + b, 0), total); }, reject, resolve);
+      });
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+}
+
+async function deleteSiteVersion(siteId, version) {
+  async function walk(ref) {
+    const res = await ref.listAll();
+    await Promise.all(res.items.map(i => i.delete().catch(() => {})));
+    await Promise.all(res.prefixes.map(walk));
+  }
+  try { await walk(storage.ref(`sites/${siteId}/v${version}`)); } catch (e) { console.warn('cleanup failed', e); }
+}
+
+function checkSiteFiles(files) {
+  if (!files || !files.length) { toast('Choose the files for your site first.', true); return false; }
+  if (!files.some(f => f.path === 'index.html')) { toast('Your site needs an index.html at the root.', true); return false; }
+  if (files.length > 2000) { toast('Too many files (max 2000).', true); return false; }
+  if (files.some(f => f.size > 100 * 1024 * 1024)) { toast('A single file is over 100 MB.', true); return false; }
+  return true;
+}
+
+async function submitNewSite() {
+  if (!requireWrite()) return;
+  const companyId = document.getElementById('siteCompany').value;
+  const company = companiesCache.find(c => c.id === companyId);
+  const name = document.getElementById('siteName').value.trim();
+  const slug = document.getElementById('siteSlug').value.trim().toLowerCase();
+  if (!name) { toast('Site name is required.', true); return; }
+  if (!validSlug(slug)) { toast('Address: 3–40 letters, numbers or dashes (not a reserved word).', true); return; }
+  if (!checkSiteFiles(pendingSiteFiles)) return;
+  const bytes = pendingSiteFiles.reduce((a, f) => a + f.size, 0);
+  if (company.quotaBytes && (company.usedBytes || 0) + bytes > company.quotaBytes) { toast(`${company.name} does not have enough quota for this site.`, true); return; }
+
+  const btn = document.getElementById('createSiteBtn');
+  btn.disabled = true; btn.textContent = 'Publishing…';
+  const siteRef = db.collection('sites').doc(slug);
+  try {
+    const existing = await siteRef.get();
+    if (existing.exists) { toast('That address is already taken.', true); btn.disabled = false; btn.textContent = 'Create & publish'; return; }
+    await uploadSiteVersion(slug, 1, pendingSiteFiles);
+    const batch = db.batch();
+    batch.set(siteRef, {
+      name, companyId, companyName: company.name, status: 'live', version: 1, spa: false,
+      files: pendingSiteFiles.slice(0, 500).map(f => ({ path: f.path, size: f.size })),
+      fileCount: pendingSiteFiles.length, totalBytes: bytes,
+      customDomain: null, domainStatus: null,
+      createdBy: currentAdmin.email,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      publishedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    batch.update(db.collection('companies').doc(companyId), { usedBytes: firebase.firestore.FieldValue.increment(bytes) });
+    await batch.commit();
+    pendingSiteFiles = null;
+    closeModal();
+    toast(`${name} is live.`);
+    openSiteDetail(slug);
+  } catch (err) {
+    console.error(err);
+    toast('Could not publish the site. Check Storage rules and try again.', true);
+    btn.disabled = false; btn.textContent = 'Create & publish';
+  }
+}
+
+// ---------- Site detail ----------
+function openSiteDetail(id) {
+  openCompanyId = null; openSiteId = id; pendingSiteFiles = null;
+  renderSiteSlideover();
+}
+function closeSiteSlideover() { openSiteId = null; document.getElementById('slideoverRoot').innerHTML = ''; }
+
+function renderSiteSlideover() {
+  const s = sitesCache.find(x => x.id === openSiteId);
+  const root = document.getElementById('slideoverRoot');
+  if (!s) { root.innerHTML = ''; return; }
+  if (document.activeElement && document.activeElement.id === 'domainInput') return; // don't clobber typing
+  const url = siteUrl(s);
+  const dnsOk = s.domainStatus === 'verified';
+  root.innerHTML = `
+    <div class="slideover-overlay" onclick="closeSiteSlideover()"></div>
+    <div class="slideover">
+      <div class="slideover-head">
+        <div><div class="page-title" style="font-size:16px;">${escapeHtml(s.name || s.id)}</div>
+          <div class="page-sub" style="margin-top:4px;">${escapeHtml(s.companyName || '')}</div></div>
+        <button class="modal-close" onclick="closeSiteSlideover()">&times;</button>
+      </div>
+      <div class="slideover-body">
+        <div class="detail-section">
+          <div class="detail-section-title">Live address</div>
+          <a class="site-url" href="${url}" target="_blank" rel="noopener">${url}</a>
+          ${s.customDomain ? `<div style="margin-top:6px;"><a class="site-url" href="https://${escapeHtml(s.customDomain)}" target="_blank" rel="noopener">https://${escapeHtml(s.customDomain)}</a></div>` : ''}
+        </div>
+        <div class="detail-section">
+          <div class="detail-section-title">Details</div>
+          <div class="detail-row"><span class="detail-row-label">Status</span><span class="status-pill ${s.status === 'live' ? 'active' : s.status === 'suspended' ? 'suspended' : 'pending'}">${s.status}</span></div>
+          <div class="detail-row"><span class="detail-row-label">Version</span><span class="detail-row-value">v${s.version || 1}</span></div>
+          <div class="detail-row"><span class="detail-row-label">Files</span><span class="detail-row-value">${s.fileCount || (s.files || []).length} · ${formatBytes(s.totalBytes || 0)}</span></div>
+          <div class="detail-row"><span class="detail-row-label">Published</span><span class="detail-row-value">${s.publishedAt ? timeAgo(s.publishedAt) : '—'}</span></div>
+          <div class="detail-row"><span class="detail-row-label">Created</span><span class="detail-row-value">${formatDate(s.createdAt)} by ${escapeHtml(s.createdBy || '—')}</span></div>
+          <div class="detail-row"><span class="detail-row-label">Single-page app</span>
+            <button class="btn btn-ghost" style="width:auto; padding:6px 12px; font-size:11.5px;" onclick="toggleSiteSpa('${s.id}', ${!s.spa})">${s.spa ? 'On — turn off' : 'Off — turn on'}</button></div>
+          <div class="detail-row"><span class="detail-row-label">Visibility</span>
+            <button class="btn btn-ghost" style="width:auto; padding:6px 12px; font-size:11.5px;" onclick="setSiteStatus('${s.id}','${s.status === 'live' ? 'suspended' : 'live'}')">${s.status === 'live' ? 'Take offline' : 'Put live'}</button></div>
+        </div>
+        <div class="detail-section">
+          <div class="detail-section-title">Publish a new version</div>
+          ${fileDropHtml()}
+          <button class="btn btn-primary" id="redeployBtn" style="width:auto; padding:9px 16px; margin-top:12px;" onclick="redeploySite('${s.id}')">Publish update</button>
+        </div>
+        <div class="detail-section">
+          <div class="detail-section-title">Custom domain</div>
+          <div class="field"><input type="text" id="domainInput" placeholder="www.theircompany.co.za" value="${escapeHtml(s.customDomain || '')}"></div>
+          <button class="btn btn-ghost" style="width:auto; padding:8px 14px; font-size:12px;" onclick="saveSiteDomain('${s.id}')">${s.customDomain ? 'Update domain' : 'Attach domain'}</button>
+          ${s.customDomain ? `
+            <div class="dns-box" style="margin-top:12px;">Add this DNS record at the domain's registrar:<br>
+              Type: <b>CNAME</b><br>Name: <b>${escapeHtml(s.customDomain.split('.')[0])}</b><br>Value: <b>${escapeHtml(SITES_CNAME_TARGET)}</b></div>
+            <div class="detail-row" style="margin-top:10px;"><span class="detail-row-label">DNS</span>
+              <span class="status-pill ${dnsOk ? 'active' : 'pending'}">${dnsOk ? 'verified' : 'waiting'}</span></div>
+            <button class="btn btn-ghost" style="width:auto; padding:6px 12px; font-size:11.5px; margin-top:8px;" onclick="checkSiteDns('${s.id}')">Check DNS now</button>
+            <div class="field-hint" style="margin-top:8px;">The domain also has to be added in Firebase Hosting (Add custom domain) so it gets an SSL certificate. See hosting-setup/README.md.</div>` : ''}
+        </div>
+        <div class="detail-section">
+          <div class="detail-section-title">Files (${s.fileCount || (s.files || []).length})</div>
+          <div class="file-list">${(s.files || []).slice(0, 200).map(f => `<div><span>${escapeHtml(f.path)}</span><span>${formatBytes(f.size)}</span></div>`).join('')}</div>
+        </div>
+        <div class="detail-section">
+          <div class="detail-section-title" style="color:#E8A99F;">Danger zone</div>
+          <button class="btn btn-danger" style="width:auto; padding:8px 14px; font-size:12px;" onclick="confirmDeleteSite('${s.id}')">Delete site</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+async function redeploySite(id) {
+  if (!requireWrite()) return;
+  const s = sitesCache.find(x => x.id === id); if (!s) return;
+  if (!checkSiteFiles(pendingSiteFiles)) return;
+  const company = companiesCache.find(c => c.id === s.companyId);
+  const bytes = pendingSiteFiles.reduce((a, f) => a + f.size, 0);
+  const delta = bytes - (s.totalBytes || 0);
+  if (company && company.quotaBytes && (company.usedBytes || 0) + delta > company.quotaBytes) { toast('Not enough quota for this version.', true); return; }
+  const btn = document.getElementById('redeployBtn'); btn.disabled = true; btn.textContent = 'Publishing…';
+  const newVersion = (s.version || 1) + 1;
+  try {
+    await uploadSiteVersion(id, newVersion, pendingSiteFiles);
+    const batch = db.batch();
+    batch.update(db.collection('sites').doc(id), {
+      version: newVersion, files: pendingSiteFiles.slice(0, 500).map(f => ({ path: f.path, size: f.size })),
+      fileCount: pendingSiteFiles.length, totalBytes: bytes, status: s.status === 'suspended' ? 'suspended' : 'live',
+      publishedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    if (company) batch.update(db.collection('companies').doc(company.id), { usedBytes: firebase.firestore.FieldValue.increment(delta) });
+    await batch.commit();
+    deleteSiteVersion(id, s.version || 1);  // best-effort cleanup of the previous version
+    pendingSiteFiles = null;
+    toast('New version published.');
+  } catch (err) {
+    console.error(err); toast('Could not publish the update.', true);
+    btn.disabled = false; btn.textContent = 'Publish update';
+  }
+}
+
+async function setSiteStatus(id, status) {
+  if (!requireWrite()) return;
+  try { await db.collection('sites').doc(id).update({ status }); toast(status === 'live' ? 'Site is live.' : 'Site taken offline.'); }
+  catch (e) { console.error(e); toast('Could not change status.', true); }
+}
+async function toggleSiteSpa(id, on) {
+  if (!requireWrite()) return;
+  try { await db.collection('sites').doc(id).update({ spa: on }); toast(on ? 'Single-page mode on.' : 'Single-page mode off.'); }
+  catch (e) { console.error(e); toast('Could not update.', true); }
+}
+
+async function saveSiteDomain(id) {
+  if (!requireWrite()) return;
+  const d = document.getElementById('domainInput').value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  if (d && !validDomain(d)) { toast('Enter a valid domain, e.g. www.example.co.za', true); return; }
+  try {
+    if (d) {
+      const clash = await db.collection('sites').where('customDomain', '==', d).get();
+      if (clash.docs.some(x => x.id !== id)) { toast('That domain is already attached to another site.', true); return; }
+    }
+    await db.collection('sites').doc(id).update({ customDomain: d || null, domainStatus: d ? 'pending' : null });
+    toast(d ? 'Domain saved. Add the DNS record shown.' : 'Domain removed.');
+  } catch (e) { console.error(e); toast('Could not save domain.', true); }
+}
+
+// DNS check via Google's public DNS-over-HTTPS API
+async function checkSiteDns(id) {
+  const s = sitesCache.find(x => x.id === id); if (!s || !s.customDomain) return;
+  try {
+    const r = await fetch(`https://dns.google/resolve?name=${encodeURIComponent(s.customDomain)}&type=CNAME`);
+    const j = await r.json();
+    const ok = (j.Answer || []).some(a => (a.data || '').replace(/\.$/, '').toLowerCase() === SITES_CNAME_TARGET);
+    await db.collection('sites').doc(id).update({ domainStatus: ok ? 'verified' : 'pending' });
+    toast(ok ? 'DNS is pointing correctly.' : 'DNS not pointing yet — it can take a while to propagate.', !ok);
+  } catch (e) { console.error(e); toast('Could not check DNS right now.', true); }
+}
+
+function confirmDeleteSite(id) {
+  if (!requireWrite()) return;
+  const s = sitesCache.find(x => x.id === id); if (!s) return;
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal"><div class="modal-head"><div class="modal-title">Delete ${escapeHtml(s.name || s.id)}?</div><button class="modal-close" onclick="closeModal()">&times;</button></div>
+        <div class="modal-body"><p style="font-size:13px; line-height:1.6;">This permanently removes the site and all its files, and frees ${formatBytes(s.totalBytes || 0)} of the company's quota.</p></div>
+        <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-danger" style="width:auto; padding:10px 18px;" onclick="deleteSite('${id}')">Delete</button></div></div></div>`;
+}
+async function deleteSite(id) {
+  const s = sitesCache.find(x => x.id === id); if (!s) return;
+  try {
+    await deleteSiteVersion(id, s.version || 1);
+    const batch = db.batch();
+    batch.delete(db.collection('sites').doc(id));
+    if (s.companyId) batch.update(db.collection('companies').doc(s.companyId), { usedBytes: firebase.firestore.FieldValue.increment(-(s.totalBytes || 0)) });
+    await batch.commit();
+    closeModal(); closeSiteSlideover(); toast('Site deleted.');
+  } catch (e) { console.error(e); toast('Could not delete the site.', true); }
+}
+
+// ---------- Terminal commands for hosting ----------
+function cmdSites({ args }) {
+  const q = (args[0] || '').toLowerCase();
+  const list = sitesCache.filter(s => !q || (s.id + ' ' + (s.companyName || '')).toLowerCase().includes(q));
+  if (!list.length) return tWarn('No sites found.');
+  list.forEach(s => termLine([pad(s.id, 24), [pad(s.status || 'draft', 11), s.status === 'live' ? 't-ok' : 't-warn'], pad(s.companyName || '—', 24), formatBytes(s.totalBytes || 0)]));
+}
+function cmdSite({ args }) {
+  const s = sitesCache.find(x => x.id === (args[0] || '').toLowerCase());
+  if (!s) return tErr('No site with that address. Run: sites');
+  termLine([['Site      ', 't-mut'], s.name || s.id]);
+  termLine([['Company   ', 't-mut'], s.companyName || '—']);
+  termLine([['Status    ', 't-mut'], `${s.status} · v${s.version || 1} · ${s.fileCount || 0} files · ${formatBytes(s.totalBytes || 0)}`]);
+  termLine([['URL       ', 't-mut'], siteUrl(s)]);
+  if (s.customDomain) termLine([['Domain    ', 't-mut'], `${s.customDomain} (${s.domainStatus || 'pending'})`]);
 }
 
 // ---------- Stats ----------
@@ -2852,6 +3315,8 @@ const TERM_COMMANDS = {
   usage: { min: 'viewer', usage: 'usage [name|id]', desc: 'Storage usage, fleet-wide or per company', run: cmdUsage },
   health: { min: 'viewer', usage: 'health', desc: 'Connections, near-quota and suspended companies', run: cmdHealth },
   top: { min: 'viewer', usage: 'top', desc: 'Live usage monitor (Ctrl+C to exit)', run: cmdTop },
+  sites: { min: 'viewer', usage: 'sites [text]', desc: 'List hosted sites', run: cmdSites },
+  site: { min: 'viewer', usage: 'site <address>', desc: 'Details for one hosted site', run: cmdSite },
   apps: { min: 'viewer', usage: 'apps [pending|approved|rejected|all]', desc: 'List signup applications', run: cmdApps },
   quota: { min: 'admin', usage: 'quota <company> <size> [--force]', desc: 'Set a quota, e.g. quota acme 500GB', run: cmdQuota },
   suspend: { min: 'admin', usage: 'suspend <company>', desc: 'Suspend a company', run: (c) => cmdSetStatus(c, 'suspended') },
