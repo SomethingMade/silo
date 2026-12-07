@@ -739,15 +739,38 @@
   .role-pill{display:inline-block; font-size:11px; font-weight:600; letter-spacing:0.04em; padding:3px 9px; border-radius:20px; border:1px solid var(--border); color:var(--text-muted); text-transform:capitalize;}
   .role-pill.owner{border-color:var(--accent-dim); color:var(--accent); background:var(--accent-glow);}
   .role-pill.admin{color:var(--text);}
+  .role-pill.onboarding, .role-pill.hosting, .role-pill.network, .role-pill.support{color:var(--text); border-color:var(--accent-dim);}
   .you-tag{font-size:10px; color:var(--accent); border:1px solid var(--accent-dim); border-radius:4px; padding:1px 5px; margin-left:8px; letter-spacing:0.06em; text-transform:uppercase;}
   .team-select{background:var(--bg); border:1px solid var(--border); color:var(--text); border-radius:var(--radius-sm); padding:6px 8px; font-size:12.5px; font-family:var(--font-body);}
   .team-actions{display:flex; gap:8px; justify-content:flex-end;}
   .team-actions .btn{padding:6px 12px; font-size:12px;}
   .team-section-title{font-size:13px; letter-spacing:0.06em; color:var(--text-muted); text-transform:uppercase; margin:28px 0 12px;}
-  body.role-viewer #addCompanyBtnOverview,
-  body.role-viewer #addCompanyBtnTable{display:none !important;}
+  /* Hide controls the signed-in role cannot use (body gets no-<permission> classes in applyRole). */
+  body.no-onboard #addCompanyBtnOverview,
+  body.no-onboard #addCompanyBtnTable,
+  body.no-onboard [onclick^="openAddCompanyModal"],
+  body.no-hosting #newSiteBtn,
+  body.no-hosting #redeployBtn,
+  body.no-hosting #domainInput,
+  body.no-hosting [onclick^="toggleSiteSpa"],
+  body.no-hosting [onclick^="setSiteStatus"],
+  body.no-hosting [onclick^="saveSiteDomain"],
+  body.no-hosting [onclick^="confirmDeleteSite"],
+  body.no-network #newVpcBtn,
+  body.no-network .vpc-write,
+  body.no-network [onclick^="confirmDeleteVpc"],
+  body.no-applications [onclick^="openApproveModal"],
+  body.no-applications [onclick^="openRejectModal"],
+  body.no-operate [onclick^="toggleCompanyStatus"],
+  body.no-operate [onclick^="saveQuota"],
+  body.no-operate [onclick^="regenerateApiKey"],
+  body.no-operate [onclick^="showInviteLink"],
+  body.no-operate [onclick^="revokePortalAccess"],
+  body.no-operate #quotaSlider,
+  body.no-operate #quotaManualGb,
+  body.no-destroy [onclick^="confirmDeleteCompany"]{display:none !important;}
   .readonly-banner{display:none; background:var(--surface-2); border:1px solid var(--border); color:var(--text-muted); font-size:12.5px; padding:10px 14px; border-radius:var(--radius-sm); margin-bottom:18px;}
-  body.role-viewer .readonly-banner{display:block;}
+  body.role-viewer .readonly-banner, .readonly-banner.show{display:block;}
 
   /* ---------- Terminal ---------- */
   .term-wrap{background:#070708; border:1px solid var(--border); border-radius:var(--radius); display:flex; flex-direction:column; height:calc(100vh - 190px); min-height:420px;}
@@ -772,6 +795,22 @@
   .progress > span{display:block; height:100%; width:0; background:#C89B4A; transition:width .2s;}
   .site-url{font-family:monospace; font-size:12px; word-break:break-all; color:#C89B4A;}
   .dns-box{font-family:monospace; font-size:11.5px; background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:10px; line-height:1.7; word-break:break-all;}
+
+  /* ---------- VPC ---------- */
+  .vpc-row{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:9px 0; border-bottom:1px solid var(--border-soft); font-size:12.5px;}
+  .vpc-row:last-child{border-bottom:none;}
+  .vpc-row .vpc-main{min-width:0;}
+  .vpc-row .vpc-cidr{font-family:var(--font-mono); font-size:12.5px; color:var(--text);}
+  .vpc-row .vpc-sub{font-size:11.5px; color:var(--text-muted); margin-top:2px; word-break:break-word;}
+  .vpc-x{background:none; border:1px solid transparent; color:var(--text-dim); font-size:16px; line-height:1; padding:4px 8px; border-radius:var(--radius-sm);}
+  .vpc-x:hover{color:#E8A99F; border-color:var(--border); background:var(--surface-2);}
+  .vpc-add{display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;}
+  .vpc-add input{flex:1; min-width:110px; background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-sm); padding:9px 10px; color:var(--text); font-size:12.5px; font-family:var(--font-mono);}
+  .vpc-add input:focus{border-color:var(--accent-dim);}
+  .vpc-empty{font-size:12px; color:var(--text-dim); padding:6px 0;}
+  .vpc-note{font-size:12px; color:var(--text-muted); line-height:1.6; margin-bottom:12px;}
+  body.role-viewer #newVpcBtn,
+  body.role-viewer .vpc-write{display:none !important;}
 </style>
 </head>
 <body>
@@ -845,6 +884,10 @@
         <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.3"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12" stroke="currentColor" stroke-width="1.3"/></svg>
         Hosting
       </button>
+      <button class="nav-item" data-page="vpc">
+        <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="3.5" r="1.8" stroke="currentColor" stroke-width="1.3"/><circle cx="3.5" cy="12" r="1.8" stroke="currentColor" stroke-width="1.3"/><circle cx="12.5" cy="12" r="1.8" stroke="currentColor" stroke-width="1.3"/><path d="M7.2 5.2L4.4 10.3M8.8 5.2l2.8 5.1M5.3 12h5.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        VPC
+      </button>
       <button class="nav-item" id="navTerminal" data-page="terminal">
         <svg viewBox="0 0 16 16" fill="none"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M4.5 6l2 2-2 2M8 10.5h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
         Terminal
@@ -871,7 +914,7 @@
 
     <!-- ===== OVERVIEW PAGE ===== -->
     <section class="page active" id="page-overview">
-      <div class="readonly-banner">You have read-only access. Ask a Silo owner if you need to make changes.</div>
+      <div class="readonly-banner" id="readonlyBanner">You have read-only access. Ask a Silo owner if you need to make changes.</div>
       <div class="page-head">
         <div>
           <div class="page-title">Overview</div>
@@ -995,6 +1038,36 @@
       </div>
     </section>
 
+    <!-- ===== VPC PAGE ===== -->
+    <section class="page" id="page-vpc">
+      <div class="page-head">
+        <div>
+          <div class="page-title">VPC</div>
+          <div class="page-sub">Private networks for your companies. Define an address range and subnets, then lock a company's API access down to an allow-list of IP ranges.</div>
+        </div>
+      </div>
+      <div class="section-bar">
+        <div class="search-wrap">
+          <svg viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.3"/><path d="M11 11L14.5 14.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+          <input type="text" id="vpcSearch" placeholder="Search VPCs…">
+        </div>
+        <div class="bar-actions">
+          <button class="btn btn-primary" id="newVpcBtn" style="width:auto; padding:9px 16px;">+ New VPC</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>VPC</th><th>Company</th><th>Region</th><th>Address range</th><th>Subnets</th><th>Allow-list</th><th>Access</th></tr></thead>
+          <tbody id="vpcTableBody"></tbody>
+        </table>
+      </div>
+      <div id="vpcEmpty" class="empty-state hidden">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="5" r="2.4" stroke="currentColor" stroke-width="1.3"/><circle cx="5" cy="18" r="2.4" stroke="currentColor" stroke-width="1.3"/><circle cx="19" cy="18" r="2.4" stroke="currentColor" stroke-width="1.3"/><path d="M10.8 7L6.2 15.8M13.2 7l4.6 8.8M7.6 18h8.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        <h3>No VPCs yet</h3>
+        <p>Create a VPC for a company, add subnets, and allow-list the IP ranges that may reach its API.</p>
+      </div>
+    </section>
+
     <!-- ===== APPLICATIONS PAGE ===== -->
     <section class="page" id="page-applications">
       <div class="page-head">
@@ -1070,6 +1143,7 @@
           <button class="term-chip" data-cmd="health">health</button>
           <button class="term-chip" data-cmd="top">top</button>
           <button class="term-chip" data-cmd="apps">apps</button>
+          <button class="term-chip" data-cmd="vpcs">vpcs</button>
           <button class="term-chip" data-cmd="clear">clear</button>
           <button class="term-chip" data-cmd="^C">stop (Ctrl+C)</button>
         </div>
@@ -1086,7 +1160,7 @@
       <div class="page-head">
         <div>
           <div class="page-title">Team</div>
-          <div class="page-sub">Silo employees who can sign in to this console. Owners manage access; Admins operate companies; Viewers are read-only.</div>
+          <div class="page-sub">Silo employees who can sign in to this console. Owners manage access; Admins do everything else; Onboarding, Hosting, Network and Support each manage one area; Viewers are read-only.</div>
         </div>
         <div class="bar-actions">
           <button class="btn btn-primary" style="width:auto; padding:9px 16px;" onclick="openInviteStaffModal()">+ Invite employee</button>
@@ -1228,7 +1302,36 @@ let quotaDraftBytes = null;    // pending quota edit value
 // Roles: owner (manages team + everything), admin (operates companies), viewer (read-only).
 // Existing admins/{uid} docs with no `role` field are treated as owners.
 // UI checks below are convenience only — Firestore rules are what actually enforce access.
-const ROLES = { owner: 'Owner', admin: 'Admin', viewer: 'Viewer' };
+const ROLES = {
+  owner: 'Owner', admin: 'Admin',
+  onboarding: 'Onboarding', hosting: 'Hosting', network: 'Network', support: 'Support',
+  viewer: 'Viewer'
+};
+// What each role is for (shown in the invite dialog and team page).
+const ROLE_DESC = {
+  viewer:     'Viewer — read-only',
+  onboarding: 'Onboarding — add companies and handle signup applications',
+  hosting:    'Hosting — create and manage hosted websites',
+  network:    'Network — create and manage VPCs and IP allow-lists',
+  support:    'Support — quotas, suspend/resume, API keys, portal access',
+  admin:      'Admin — all of the above, plus delete companies',
+  owner:      'Owner — everything, including team access'
+};
+// Permission map. A role can only change things inside its own permissions;
+// everywhere else it is read-only. Add or move permissions here to change a role.
+const ROLE_PERMS = {
+  owner:      ['*'],
+  admin:      ['onboard', 'applications', 'hosting', 'network', 'operate', 'destroy'],
+  onboarding: ['onboard', 'applications'],
+  hosting:    ['hosting'],
+  network:    ['network'],
+  support:    ['operate'],
+  viewer:     []
+};
+const PERM_LABELS = {
+  onboard: 'add companies', applications: 'handle applications', hosting: 'manage hosting',
+  network: 'manage VPCs', operate: 'change company settings', destroy: 'delete companies'
+};
 const STAFF_EMAIL_DOMAIN = '';            // e.g. 'silo.storage' to only allow invites to that domain; '' = any
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000;   // auto sign-out after 30 min of inactivity
 let currentAdmin = null;                  // { uid, email, role }
@@ -1401,11 +1504,24 @@ googleSignInBtn.addEventListener('click', async () => {
 
 function normalizeRole(r) { return ROLES[r] ? r : 'owner'; }
 function isOwner() { return currentAdmin?.role === 'owner'; }
-function canWrite() { return currentAdmin && (currentAdmin.role === 'owner' || currentAdmin.role === 'admin'); }
-function requireWrite() {
-  if (canWrite()) return true;
-  toast('Your account has read-only access.', true);
+// can('hosting') — true if the signed-in employee's role includes that permission.
+function can(perm) {
+  const perms = ROLE_PERMS[currentAdmin?.role];
+  return !!perms && (perms.includes('*') || perms.includes(perm));
+}
+function canWrite() { return !!currentAdmin && ['onboard', 'applications', 'hosting', 'network', 'operate', 'destroy'].some(can); }
+// requireWrite('hosting') — passes if the role has ANY of the listed permissions.
+function requireWrite(...perms) {
+  if (perms.length ? perms.some(can) : canWrite()) return true;
+  const r = currentAdmin ? ROLES[currentAdmin.role] : '';
+  toast(currentAdmin?.role === 'viewer'
+    ? 'Your account has read-only access.'
+    : `Your ${r} role can't do this — it is read-only outside ${roleScopeText(currentAdmin.role)}.`, true);
   return false;
+}
+function roleScopeText(role) {
+  const perms = (ROLE_PERMS[role] || []).filter(p => p !== '*');
+  return perms.length ? perms.map(p => PERM_LABELS[p]).join(', ') : 'nothing';
 }
 
 function denyAccess(message) {
@@ -1437,6 +1553,17 @@ async function claimInvite(user, adminRef, email) {
 
 function applyRole() {
   document.body.classList.toggle('role-viewer', currentAdmin?.role === 'viewer');
+  ['onboard', 'applications', 'hosting', 'network', 'operate', 'destroy'].forEach(p =>
+    document.body.classList.toggle('no-' + p, !can(p)));
+  const banner = document.getElementById('readonlyBanner');
+  if (banner) {
+    const r = currentAdmin.role;
+    const partial = !['owner', 'admin', 'viewer'].includes(r);
+    banner.textContent = partial
+      ? `Your ${ROLES[r]} role lets you ${roleScopeText(r)}. Everything else is read-only.`
+      : 'You have read-only access. Ask a Silo owner if you need to make changes.';
+    banner.classList.toggle('show', r === 'viewer' || partial);
+  }
   document.getElementById('operatorRole').textContent = ROLES[currentAdmin.role];
   document.getElementById('navTeam').classList.toggle('hidden', !isOwner());
   termUpdatePrompt();
@@ -1490,6 +1617,7 @@ auth.onAuthStateChanged(async (user) => {
     startCompaniesListener();
     startApplicationsListener();
     startSitesListener();
+    startVpcsListener();
     resetIdleTimer();
 
     // Revoking or changing this account's access takes effect immediately.
@@ -1524,13 +1652,15 @@ function showLogin() {
   companiesCache = [];
   if (unsubscribeApplications) { unsubscribeApplications(); unsubscribeApplications = null; }
   if (unsubscribeSites) { unsubscribeSites(); unsubscribeSites = null; }
+  if (unsubscribeVpcs) { unsubscribeVpcs(); unsubscribeVpcs = null; }
+  vpcsCache = []; openVpcId = null;
   applicationsCache = [];
   if (unsubscribeSelfAdmin) { unsubscribeSelfAdmin(); unsubscribeSelfAdmin = null; }
   stopTeamListeners();
   clearTimeout(idleTimer);
   termReset();
   currentAdmin = null;
-  document.body.classList.remove('role-viewer');
+  document.body.classList.remove('role-viewer', 'no-onboard', 'no-applications', 'no-hosting', 'no-network', 'no-operate', 'no-destroy');
   document.getElementById('navTeam').classList.add('hidden');
   closeModal();
   if (currentPage === 'team') goToPage('overview');
@@ -1728,7 +1858,7 @@ function fileDropHtml() {
 
 // ---------- New site ----------
 function openNewSiteModal() {
-  if (!requireWrite()) return;
+  if (!requireWrite('hosting')) return;
   const active = companiesCache.filter(c => c.status === 'active');
   if (!active.length) { toast('Onboard an active company first.', true); return; }
   pendingSiteFiles = null;
@@ -1796,7 +1926,7 @@ function checkSiteFiles(files) {
 }
 
 async function submitNewSite() {
-  if (!requireWrite()) return;
+  if (!requireWrite('hosting')) return;
   const companyId = document.getElementById('siteCompany').value;
   const company = companiesCache.find(c => c.id === companyId);
   const name = document.getElementById('siteName').value.trim();
@@ -1839,7 +1969,7 @@ async function submitNewSite() {
 
 // ---------- Site detail ----------
 function openSiteDetail(id) {
-  openCompanyId = null; openSiteId = id; pendingSiteFiles = null;
+  openCompanyId = null; openVpcId = null; openSiteId = id; pendingSiteFiles = null;
   renderSiteSlideover();
 }
 function closeSiteSlideover() { openSiteId = null; document.getElementById('slideoverRoot').innerHTML = ''; }
@@ -1907,7 +2037,7 @@ function renderSiteSlideover() {
 }
 
 async function redeploySite(id) {
-  if (!requireWrite()) return;
+  if (!requireWrite('hosting')) return;
   const s = sitesCache.find(x => x.id === id); if (!s) return;
   if (!checkSiteFiles(pendingSiteFiles)) return;
   const company = companiesCache.find(c => c.id === s.companyId);
@@ -1936,18 +2066,18 @@ async function redeploySite(id) {
 }
 
 async function setSiteStatus(id, status) {
-  if (!requireWrite()) return;
+  if (!requireWrite('hosting')) return;
   try { await db.collection('sites').doc(id).update({ status }); toast(status === 'live' ? 'Site is live.' : 'Site taken offline.'); }
   catch (e) { console.error(e); toast('Could not change status.', true); }
 }
 async function toggleSiteSpa(id, on) {
-  if (!requireWrite()) return;
+  if (!requireWrite('hosting')) return;
   try { await db.collection('sites').doc(id).update({ spa: on }); toast(on ? 'Single-page mode on.' : 'Single-page mode off.'); }
   catch (e) { console.error(e); toast('Could not update.', true); }
 }
 
 async function saveSiteDomain(id) {
-  if (!requireWrite()) return;
+  if (!requireWrite('hosting')) return;
   const d = document.getElementById('domainInput').value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
   if (d && !validDomain(d)) { toast('Enter a valid domain, e.g. www.example.co.za', true); return; }
   try {
@@ -1973,7 +2103,7 @@ async function checkSiteDns(id) {
 }
 
 function confirmDeleteSite(id) {
-  if (!requireWrite()) return;
+  if (!requireWrite('hosting')) return;
   const s = sitesCache.find(x => x.id === id); if (!s) return;
   document.getElementById('modalRoot').innerHTML = `
     <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
@@ -2009,6 +2139,515 @@ function cmdSite({ args }) {
   termLine([['Status    ', 't-mut'], `${s.status} · v${s.version || 1} · ${s.fileCount || 0} files · ${formatBytes(s.totalBytes || 0)}`]);
   termLine([['URL       ', 't-mut'], siteUrl(s)]);
   if (s.customDomain) termLine([['Domain    ', 't-mut'], `${s.customDomain} (${s.domainStatus || 'pending'})`]);
+}
+
+// ============================================================
+// VPC — private networks per company
+// Each VPC is a Firestore doc `vpcs/{id}`:
+//   { name, companyId, companyName, region, cidr, subnets:[{name,cidr}],
+//     rules:[{cidr,label,addedBy,addedAt}], enforce:boolean,
+//     createdBy, createdAt, updatedAt }
+// This console is the control plane. When `enforce` is true, the Silo API
+// must only accept that company's requests from the allow-listed ranges —
+// see VPC-SETUP.md for the guard to add to siloApi and the Firestore rule.
+// Every change writes an audit entry first; if that fails, nothing changes.
+// ============================================================
+const VPC_REGIONS = {
+  'africa-south1': 'Johannesburg',
+  'europe-west1':  'Belgium',
+  'europe-west4':  'Netherlands',
+  'us-east1':      'South Carolina',
+  'us-central1':   'Iowa'
+};
+const VPC_DEFAULT_REGION = 'africa-south1';
+const VPC_MAX_PER_COMPANY = 5;
+const VPC_MAX_SUBNETS = 30;
+const VPC_MAX_RULES = 50;
+
+let vpcsCache = [];
+let unsubscribeVpcs = null;
+let openVpcId = null;
+let vpcSearchQuery = '';
+
+// ---------- IPv4 / CIDR helpers (no bitwise ops, so no 32-bit sign issues) ----------
+function vpcIpToInt(s) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(s || '').trim());
+  if (!m) return null;
+  const p = m.slice(1).map(Number);
+  if (p.some(n => n > 255)) return null;
+  return p[0] * 16777216 + p[1] * 65536 + p[2] * 256 + p[3];
+}
+function vpcIntToIp(n) {
+  return [Math.floor(n / 16777216) % 256, Math.floor(n / 65536) % 256, Math.floor(n / 256) % 256, n % 256].join('.');
+}
+function vpcParseCidr(text) {
+  const parts = String(text || '').trim().split('/');
+  if (parts.length > 2) return null;
+  const base = vpcIpToInt(parts[0]);
+  if (base == null) return null;
+  let prefix = 32;
+  if (parts.length === 2) {
+    if (!/^\d{1,2}$/.test(parts[1])) return null;
+    prefix = parseInt(parts[1], 10);
+  }
+  if (prefix > 32) return null;
+  const size = 2 ** (32 - prefix);
+  const start = Math.floor(base / size) * size;
+  return { start, end: start + size - 1, prefix, size, text: vpcIntToIp(start) + '/' + prefix, hostBits: start !== base };
+}
+const vpcContains = (outer, inner) => inner.start >= outer.start && inner.end <= outer.end;
+const vpcOverlaps = (a, b) => a.start <= b.end && b.start <= a.end;
+const VPC_PRIVATE = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'].map(vpcParseCidr);
+const vpcUsable = (c) => Math.max(0, c.size - 4);   // 4 addresses reserved per subnet
+const vpcSafe = (t) => /^[A-Za-z0-9.\/-]+$/.test(t || '') ? t : '';   // for inline onclick args
+
+// Shared validators: return { error } or { c } (parsed range)
+function vpcCheckRange(text) {
+  const c = vpcParseCidr(text);
+  if (!c) return { error: 'Enter a valid IPv4 range, like 10.0.0.0/16.' };
+  if (c.hostBits) return { error: `${String(text).trim()} has host bits set. Did you mean ${c.text}?` };
+  if (c.prefix < 16 || c.prefix > 28) return { error: 'A VPC range must be between /16 and /28.' };
+  if (!VPC_PRIVATE.some(p => vpcContains(p, c))) return { error: 'Use a private range: 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16.' };
+  return { c };
+}
+
+function vpcSuggestSubnet(v) {
+  const vc = vpcParseCidr(v.cidr);
+  if (!vc || vc.prefix > 24) return '';
+  const used = (v.subnets || []).map(s => vpcParseCidr(s.cidr)).filter(Boolean);
+  for (let s = vc.start; s + 255 <= vc.end; s += 256) {
+    const c = { start: s, end: s + 255 };
+    if (!used.some(u => vpcOverlaps(u, c))) return vpcIntToIp(s) + '/24';
+  }
+  return '';
+}
+
+// ---------- Firestore ----------
+function startVpcsListener() {
+  if (unsubscribeVpcs) unsubscribeVpcs();
+  unsubscribeVpcs = db.collection('vpcs').orderBy('createdAt', 'desc').onSnapshot(
+    (snap) => {
+      vpcsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderVpcs();
+      if (openVpcId) renderVpcSlideover();
+    },
+    (err) => {
+      console.error('vpcs listener error', err);
+      toast(err.code === 'permission-denied'
+        ? 'VPCs are blocked by Firestore rules. Publish the vpcs rule (see VPC-SETUP.md).'
+        : 'Could not load VPCs. Check your connection.', true);
+    }
+  );
+}
+
+async function vpcAudit(action, target, via) {
+  try {
+    await db.collection('auditLogs').add({
+      uid: currentAdmin.uid, email: currentAdmin.email, role: currentAdmin.role,
+      action, target: target || null, command: String(via).slice(0, 300),
+      at: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    return true;
+  } catch (err) { console.error('audit failed', err); return false; }
+}
+
+// Audit first, then write. Used by every VPC change, from the UI and the terminal.
+async function vpcCommit(action, target, via, write) {
+  if (!can('network')) return { error: `Your ${ROLES[currentAdmin?.role] || ''} role can't change VPCs.` };
+  if (!(await vpcAudit(action, target, via))) return { error: 'Audit log unavailable, so nothing was changed. (Publish the auditLogs Firestore rule.)' };
+  try { return await write(); }
+  catch (err) {
+    console.error(err);
+    return { error: err.code === 'permission-denied' ? 'Denied by Firestore rules. Publish the vpcs rule (see VPC-SETUP.md).' : 'Could not save the change. Try again.' };
+  }
+}
+
+function resolveVpc(q) {
+  if (!q) return { error: 'Missing VPC name or id.' };
+  const s = String(q).toLowerCase();
+  const exact = vpcsCache.filter(v => v.id === s || (v.name || '').toLowerCase() === s);
+  if (exact.length === 1) return { v: exact[0] };
+  const part = vpcsCache.filter(v => v.id.startsWith(s) || (v.name || '').toLowerCase().includes(s));
+  if (part.length === 1) return { v: part[0] };
+  if (!part.length) return { error: `No VPC matches "${q}". Run: vpcs` };
+  return { error: `"${q}" matches several VPCs: ${part.slice(0, 6).map(v => `${v.name} (${v.id})`).join(', ')}. Use the id.` };
+}
+
+// ---------- Operations (return { ok } or { error }) ----------
+async function vpcCreate({ companyId, name, region, cidr }, via) {
+  const company = companiesCache.find(c => c.id === companyId);
+  if (!company) return { error: 'Choose a company.' };
+  if (company.status !== 'active') return { error: `${company.name} is not active.` };
+  name = String(name || '').trim();
+  if (name.length < 2 || name.length > 40) return { error: 'VPC name must be 2–40 characters.' };
+  if (!VPC_REGIONS[region]) return { error: 'Unknown region. Use one of: ' + Object.keys(VPC_REGIONS).join(', ') };
+  const mine = vpcsCache.filter(v => v.companyId === companyId);
+  if (mine.length >= VPC_MAX_PER_COMPANY) return { error: `${company.name} already has ${VPC_MAX_PER_COMPANY} VPCs (the maximum).` };
+  if (mine.some(v => (v.name || '').toLowerCase() === name.toLowerCase())) return { error: `${company.name} already has a VPC called ${name}.` };
+  const chk = vpcCheckRange(cidr); if (chk.error) return chk;
+  const c = chk.c;
+  const defaultSubnet = vpcIntToIp(c.start) + '/' + Math.max(c.prefix, 24);
+  const id = 'vpc-' + randomKeySuffix(8);
+  return vpcCommit('vpc-create', id, via, async () => {
+    const ts = firebase.firestore.FieldValue.serverTimestamp();
+    await db.collection('vpcs').doc(id).set({
+      name, companyId, companyName: company.name, region, cidr: c.text,
+      subnets: [{ name: 'default', cidr: defaultSubnet }],
+      rules: [], enforce: false,
+      createdBy: currentAdmin.email, createdAt: ts, updatedAt: ts
+    });
+    return { ok: `VPC ${name} created for ${company.name} (${id}) with a default subnet ${defaultSubnet}.`, id };
+  });
+}
+
+function vpcAddSubnet(v, name, cidr, via) {
+  name = String(name || '').trim().toLowerCase();
+  if (!/^[a-z][a-z0-9-]{0,28}[a-z0-9]$/.test(name)) return { error: 'Subnet name: 2–30 characters, lowercase letters, numbers and dashes, starting with a letter.' };
+  if ((v.subnets || []).some(s => s.name === name)) return { error: `A subnet called ${name} already exists.` };
+  if ((v.subnets || []).length >= VPC_MAX_SUBNETS) return { error: `A VPC can have at most ${VPC_MAX_SUBNETS} subnets.` };
+  const c = vpcParseCidr(cidr);
+  if (!c) return { error: 'Enter a valid IPv4 range, like 10.0.1.0/24.' };
+  if (c.hostBits) return { error: `${String(cidr).trim()} has host bits set. Did you mean ${c.text}?` };
+  if (c.prefix > 29) return { error: 'The smallest subnet is a /29.' };
+  const vc = vpcParseCidr(v.cidr);
+  if (!vc || !vpcContains(vc, c)) return { error: `A subnet must sit inside the VPC range ${v.cidr}.` };
+  const clash = (v.subnets || []).find(s => { const o = vpcParseCidr(s.cidr); return o && vpcOverlaps(o, c); });
+  if (clash) return { error: `That range overlaps subnet ${clash.name} (${clash.cidr}).` };
+  return vpcCommit('vpc-subnet', v.id, via, async () => {
+    await db.collection('vpcs').doc(v.id).update({
+      subnets: firebase.firestore.FieldValue.arrayUnion({ name, cidr: c.text }),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    return { ok: `Subnet ${name} (${c.text}) added to ${v.name}.` };
+  });
+}
+
+function vpcRemoveSubnet(v, name, via) {
+  const s = (v.subnets || []).find(x => x.name === String(name || '').toLowerCase());
+  if (!s) return { error: `${v.name} has no subnet called ${name}.` };
+  return vpcCommit('vpc-subnet-rm', v.id, via, async () => {
+    await db.collection('vpcs').doc(v.id).update({
+      subnets: firebase.firestore.FieldValue.arrayRemove(s),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    return { ok: `Subnet ${s.name} removed from ${v.name}.` };
+  });
+}
+
+function vpcAddRule(v, cidr, label, via) {
+  const c = vpcParseCidr(cidr);
+  if (!c) return { error: 'Enter an IPv4 address or range, like 41.0.0.5 or 41.0.0.0/24.' };
+  if (c.hostBits) return { error: `${String(cidr).trim()} has host bits set. Did you mean ${c.text}? (Ranges are not widened automatically.)` };
+  if (c.prefix < 8) return { error: 'That range is too broad (minimum /8). To allow everyone, turn enforcement off instead.' };
+  if ((v.rules || []).some(r => r.cidr === c.text)) return { error: `${c.text} is already on the allow-list.` };
+  if ((v.rules || []).length >= VPC_MAX_RULES) return { error: `The allow-list is limited to ${VPC_MAX_RULES} entries.` };
+  label = String(label || '').trim().slice(0, 60);
+  return vpcCommit('vpc-allow', v.id, via, async () => {
+    await db.collection('vpcs').doc(v.id).update({
+      rules: firebase.firestore.FieldValue.arrayUnion({ cidr: c.text, label, addedBy: currentAdmin.email, addedAt: Date.now() }),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    return { ok: `${c.text} allowed on ${v.name}.` };
+  });
+}
+
+function vpcRemoveRule(v, cidr, via) {
+  const c = vpcParseCidr(cidr);
+  const r = c && (v.rules || []).find(x => x.cidr === c.text);
+  if (!r) return { error: `${cidr} is not on the allow-list of ${v.name}.` };
+  if (v.enforce && (v.rules || []).length === 1) return { error: 'This is the last allowed range and enforcement is on, so removing it would block every request. Turn enforcement off first.' };
+  return vpcCommit('vpc-revoke', v.id, via, async () => {
+    await db.collection('vpcs').doc(v.id).update({
+      rules: firebase.firestore.FieldValue.arrayRemove(r),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    return { ok: `${r.cidr} removed from ${v.name}.` };
+  });
+}
+
+function vpcSetEnforce(v, on, via) {
+  if (!!v.enforce === on) return { error: `Enforcement is already ${on ? 'on' : 'off'} for ${v.name}.` };
+  if (on && !(v.rules || []).length) return { error: 'Add at least one allowed range first, otherwise every request would be rejected.' };
+  return vpcCommit(on ? 'vpc-enforce-on' : 'vpc-enforce-off', v.id, via, async () => {
+    await db.collection('vpcs').doc(v.id).update({ enforce: on, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+    return { ok: on ? `Enforcement on: ${v.companyName}'s API now only accepts the allow-listed ranges.` : `Enforcement off for ${v.name}.` };
+  });
+}
+
+function vpcDelete(v, via) {
+  return vpcCommit('vpc-delete', v.id, via, async () => {
+    await db.collection('vpcs').doc(v.id).delete();
+    return { ok: `VPC ${v.name} deleted.` };
+  });
+}
+
+// ---------- List page ----------
+const vpcPill = (v) => v.enforce
+  ? '<span class="status-pill active">enforced</span>'
+  : '<span class="status-pill pending">open</span>';
+
+function renderVpcs() {
+  const body = document.getElementById('vpcTableBody');
+  if (!body) return;
+  const q = vpcSearchQuery.toLowerCase();
+  const list = vpcsCache.filter(v => !q || `${v.id} ${v.name || ''} ${v.companyName || ''} ${v.cidr || ''} ${v.region || ''}`.toLowerCase().includes(q));
+  document.getElementById('vpcEmpty').classList.toggle('hidden', list.length > 0);
+  body.innerHTML = list.map(v => `
+    <tr onclick="openVpcDetail('${v.id}')" style="cursor:pointer;">
+      <td><b>${escapeHtml(v.name || v.id)}</b><div style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(v.id)}</div></td>
+      <td>${escapeHtml(v.companyName || '—')}</td>
+      <td>${escapeHtml(VPC_REGIONS[v.region] || v.region || '—')}<div style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(v.region || '')}</div></td>
+      <td class="mono">${escapeHtml(v.cidr || '—')}</td>
+      <td>${(v.subnets || []).length}</td>
+      <td>${(v.rules || []).length}</td>
+      <td>${vpcPill(v)}</td>
+    </tr>`).join('');
+}
+document.getElementById('vpcSearch').addEventListener('input', (e) => { vpcSearchQuery = e.target.value.trim(); renderVpcs(); });
+document.getElementById('newVpcBtn').addEventListener('click', () => openVpcModal());
+
+function vpcToast(res) { toast(escapeHtml(res.error || res.ok), !!res.error); return !res.error; }
+
+// ---------- Create modal ----------
+function openVpcModal() {
+  if (!requireWrite('network')) return;
+  const active = companiesCache.filter(c => c.status === 'active');
+  if (!active.length) { toast('Onboard an active company first.', true); return; }
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal">
+        <div class="modal-head"><div class="modal-title">New VPC</div><button class="modal-close" onclick="closeModal()">&times;</button></div>
+        <div class="modal-body">
+          <div class="field"><label for="vpcCompany">Company</label>
+            <select id="vpcCompany" style="width:100%;">${active.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}</select></div>
+          <div class="field"><label for="vpcName">VPC name</label><input type="text" id="vpcName" placeholder="e.g. production" maxlength="40"></div>
+          <div class="field"><label for="vpcRegion">Region</label>
+            <select id="vpcRegion" style="width:100%;">${Object.entries(VPC_REGIONS).map(([k, n]) => `<option value="${k}"${k === VPC_DEFAULT_REGION ? ' selected' : ''}>${n} (${k})</option>`).join('')}</select></div>
+          <div class="field"><label for="vpcCidr">Address range (CIDR)</label><input type="text" id="vpcCidr" class="mono" value="10.0.0.0/16" spellcheck="false" autocomplete="off">
+            <div class="field-hint">Private IPv4 only (10.x, 172.16–31.x or 192.168.x), between /16 and /28. A <b>default</b> subnet is created for you; add more afterwards.</div></div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-primary" style="width:auto; padding:11px 20px;" id="createVpcBtn" onclick="submitNewVpc()">Create VPC</button>
+        </div>
+      </div>
+    </div>`;
+  setTimeout(() => document.getElementById('vpcName')?.focus(), 50);
+}
+
+async function submitNewVpc() {
+  const btn = document.getElementById('createVpcBtn');
+  btn.disabled = true; btn.textContent = 'Creating…';
+  const name = document.getElementById('vpcName').value;
+  const cidr = document.getElementById('vpcCidr').value;
+  const region = document.getElementById('vpcRegion').value;
+  const companyId = document.getElementById('vpcCompany').value;
+  const res = await vpcCreate({ companyId, name, region, cidr }, `ui: vpc-create "${name.trim()}" ${cidr.trim()} ${region} [${companyId}]`);
+  if (res.error) { vpcToast(res); btn.disabled = false; btn.textContent = 'Create VPC'; return; }
+  closeModal(); vpcToast(res); openVpcDetail(res.id);
+}
+
+// ---------- Detail slide-over ----------
+function openVpcDetail(id) {
+  openCompanyId = null; openSiteId = null; openApplicationId = null; openVpcId = id;
+  renderVpcSlideover();
+}
+function closeVpcSlideover() { openVpcId = null; document.getElementById('slideoverRoot').innerHTML = ''; }
+
+function renderVpcSlideover() {
+  const v = vpcsCache.find(x => x.id === openVpcId);
+  const root = document.getElementById('slideoverRoot');
+  if (!v) { root.innerHTML = ''; return; }
+  const ae = document.activeElement;
+  if (ae && ['vpcSubName', 'vpcSubCidr', 'vpcRuleCidr', 'vpcRuleLabel'].includes(ae.id)) return;   // don't clobber typing
+  const vc = vpcParseCidr(v.cidr);
+  const subnets = v.subnets || [];
+  const rules = v.rules || [];
+  const suggest = vpcSuggestSubnet(v);
+  root.innerHTML = `
+    <div class="slideover-overlay" onclick="closeVpcSlideover()"></div>
+    <div class="slideover">
+      <div class="slideover-head">
+        <div><div class="page-title" style="font-size:16px;">${escapeHtml(v.name || v.id)}</div>
+          <div class="page-sub" style="margin-top:4px;">${escapeHtml(v.companyName || '')}</div></div>
+        <button class="modal-close" onclick="closeVpcSlideover()">&times;</button>
+      </div>
+      <div class="slideover-body">
+        <div class="detail-section">
+          <div class="detail-section-title">Details</div>
+          <div class="detail-row"><span class="detail-row-label">ID</span><span class="detail-row-value">${escapeHtml(v.id)}</span></div>
+          <div class="detail-row"><span class="detail-row-label">Region</span><span class="detail-row-value">${escapeHtml(VPC_REGIONS[v.region] || '')} · ${escapeHtml(v.region || '—')}</span></div>
+          <div class="detail-row"><span class="detail-row-label">Address range</span><span class="detail-row-value">${escapeHtml(v.cidr || '—')}${vc ? ` · ${vc.size.toLocaleString('en-ZA')} IPs` : ''}</span></div>
+          <div class="detail-row"><span class="detail-row-label">Created</span><span class="detail-row-value">${formatDate(v.createdAt)} by ${escapeHtml(v.createdBy || '—')}</span></div>
+        </div>
+
+        <div class="detail-section">
+          <div class="detail-section-title">Access enforcement</div>
+          <p class="vpc-note">${v.enforce
+            ? `${escapeHtml(v.companyName || 'This company')}'s API only accepts requests from the ${rules.length} allowed range${rules.length === 1 ? '' : 's'} below. Anything else is rejected.`
+            : `Off — ${escapeHtml(v.companyName || 'this company')}'s API accepts requests from any address. Turn it on to restrict access to the allow-list.`}</p>
+          <div class="detail-row"><span class="detail-row-label">Status</span>${vpcPill(v)}</div>
+          <button class="btn btn-ghost vpc-write" style="width:auto; padding:8px 14px; font-size:12px; margin-top:10px;"
+            onclick="${v.enforce ? `uiVpcEnforce('${v.id}', false)` : `confirmVpcEnforce('${v.id}')`}">${v.enforce ? 'Turn enforcement off' : 'Turn enforcement on'}</button>
+        </div>
+
+        <div class="detail-section">
+          <div class="detail-section-title">Allowed IP ranges (${rules.length})</div>
+          ${rules.length ? rules.map(r => `
+            <div class="vpc-row">
+              <div class="vpc-main"><div class="vpc-cidr">${escapeHtml(r.cidr)}</div>
+                <div class="vpc-sub">${escapeHtml(r.label || 'No label')} · added ${r.addedAt ? timeAgo(r.addedAt) : '—'}${r.addedBy ? ' by ' + escapeHtml(r.addedBy) : ''}</div></div>
+              <button class="vpc-x vpc-write" title="Remove" aria-label="Remove ${escapeHtml(r.cidr)}" onclick="uiVpcRemoveRule('${v.id}','${vpcSafe(r.cidr)}')">&times;</button>
+            </div>`).join('') : '<div class="vpc-empty">No ranges yet.</div>'}
+          <div class="vpc-add vpc-write">
+            <input type="text" id="vpcRuleCidr" placeholder="41.0.0.5 or 41.0.0.0/24" spellcheck="false" autocomplete="off" onkeydown="if(event.key==='Enter') uiVpcAddRule('${v.id}')">
+            <input type="text" id="vpcRuleLabel" placeholder="Label (optional)" maxlength="60" style="font-family:var(--font-body);" onkeydown="if(event.key==='Enter') uiVpcAddRule('${v.id}')">
+            <button class="btn btn-ghost" style="width:auto; padding:8px 14px; font-size:12px;" onclick="uiVpcAddRule('${v.id}')">Allow</button>
+          </div>
+          <div class="field-hint">IPv4 only. A single address is stored as a /32. Ranges are never widened for you, so 41.0.0.5/24 is rejected rather than turned into 41.0.0.0/24.</div>
+        </div>
+
+        <div class="detail-section">
+          <div class="detail-section-title">Subnets (${subnets.length})</div>
+          ${subnets.length ? subnets.map(s => { const c = vpcParseCidr(s.cidr); return `
+            <div class="vpc-row">
+              <div class="vpc-main"><div class="vpc-cidr">${escapeHtml(s.cidr)}</div>
+                <div class="vpc-sub">${escapeHtml(s.name)}${c ? ` · ${vpcUsable(c).toLocaleString('en-ZA')} usable IPs` : ''}</div></div>
+              <button class="vpc-x vpc-write" title="Remove" aria-label="Remove subnet ${escapeHtml(s.name)}" onclick="uiVpcRemoveSubnet('${v.id}','${vpcSafe(s.name)}')">&times;</button>
+            </div>`; }).join('') : '<div class="vpc-empty">No subnets yet.</div>'}
+          <div class="vpc-add vpc-write">
+            <input type="text" id="vpcSubName" placeholder="Name, e.g. app" maxlength="30" spellcheck="false" autocomplete="off" style="font-family:var(--font-body);" onkeydown="if(event.key==='Enter') uiVpcAddSubnet('${v.id}')">
+            <input type="text" id="vpcSubCidr" placeholder="${escapeHtml(suggest || '10.0.1.0/24')}" spellcheck="false" autocomplete="off" onkeydown="if(event.key==='Enter') uiVpcAddSubnet('${v.id}')">
+            <button class="btn btn-ghost" style="width:auto; padding:8px 14px; font-size:12px;" onclick="uiVpcAddSubnet('${v.id}')">Add</button>
+          </div>
+          <div class="field-hint">Must sit inside ${escapeHtml(v.cidr || '')} and not overlap another subnet. ${suggest ? `Next free /24: <b>${suggest}</b>.` : ''} 4 addresses per subnet are reserved.</div>
+        </div>
+
+        <div class="detail-section vpc-write">
+          <div class="detail-section-title" style="color:#E8A99F;">Danger zone</div>
+          <button class="btn btn-danger" style="width:auto; padding:8px 14px; font-size:12px;" onclick="confirmDeleteVpc('${v.id}')">Delete VPC</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+// ---------- UI actions ----------
+async function uiVpcAddSubnet(id) {
+  const v = vpcsCache.find(x => x.id === id); if (!v) return;
+  const name = document.getElementById('vpcSubName').value;
+  const cidr = document.getElementById('vpcSubCidr').value.trim() || vpcSuggestSubnet(v);
+  const res = await vpcAddSubnet(v, name, cidr, `ui: vpc-subnet ${v.id} ${name.trim()} ${cidr}`);
+  if (vpcToast(res)) { document.getElementById('vpcSubName').value = ''; document.getElementById('vpcSubCidr').value = ''; document.activeElement?.blur(); renderVpcSlideover(); }
+}
+async function uiVpcRemoveSubnet(id, name) {
+  const v = vpcsCache.find(x => x.id === id); if (!v) return;
+  vpcToast(await vpcRemoveSubnet(v, name, `ui: vpc-subnet-rm ${v.id} ${name}`));
+}
+async function uiVpcAddRule(id) {
+  const v = vpcsCache.find(x => x.id === id); if (!v) return;
+  const cidr = document.getElementById('vpcRuleCidr').value;
+  const label = document.getElementById('vpcRuleLabel').value;
+  const res = await vpcAddRule(v, cidr, label, `ui: vpc-allow ${v.id} ${cidr.trim()} ${label.trim()}`);
+  if (vpcToast(res)) { document.getElementById('vpcRuleCidr').value = ''; document.getElementById('vpcRuleLabel').value = ''; document.activeElement?.blur(); renderVpcSlideover(); }
+}
+async function uiVpcRemoveRule(id, cidr) {
+  const v = vpcsCache.find(x => x.id === id); if (!v) return;
+  vpcToast(await vpcRemoveRule(v, cidr, `ui: vpc-revoke ${v.id} ${cidr}`));
+}
+async function uiVpcEnforce(id, on) {
+  const v = vpcsCache.find(x => x.id === id); if (!v) return;
+  closeModal();
+  vpcToast(await vpcSetEnforce(v, on, `ui: vpc-enforce ${v.id} ${on ? 'on' : 'off'}`));
+}
+function confirmVpcEnforce(id) {
+  if (!requireWrite('network')) return;
+  const v = vpcsCache.find(x => x.id === id); if (!v) return;
+  if (!(v.rules || []).length) { toast('Add at least one allowed range first, otherwise every request would be rejected.', true); return; }
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal"><div class="modal-head"><div class="modal-title">Turn on enforcement?</div><button class="modal-close" onclick="closeModal()">&times;</button></div>
+        <div class="modal-body"><p style="font-size:13px; line-height:1.6;">${escapeHtml(v.companyName || 'This company')}'s API will only accept requests from the ${(v.rules || []).length} allowed range${(v.rules || []).length === 1 ? '' : 's'}. Any live integration calling from another address will start failing straight away.</p></div>
+        <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-primary" style="width:auto; padding:10px 18px;" onclick="uiVpcEnforce('${id}', true)">Turn on</button></div></div></div>`;
+}
+function confirmDeleteVpc(id) {
+  if (!requireWrite('network')) return;
+  const v = vpcsCache.find(x => x.id === id); if (!v) return;
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal"><div class="modal-head"><div class="modal-title">Delete ${escapeHtml(v.name || v.id)}?</div><button class="modal-close" onclick="closeModal()">&times;</button></div>
+        <div class="modal-body"><p style="font-size:13px; line-height:1.6;">This permanently removes the VPC, its ${(v.subnets || []).length} subnet${(v.subnets || []).length === 1 ? '' : 's'} and its allow-list.${v.enforce ? ` <b>Enforcement is on, so ${escapeHtml(v.companyName || 'the company')}'s API will accept requests from any address once this VPC is gone.</b>` : ''}</p></div>
+        <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-danger" style="width:auto; padding:10px 18px;" onclick="uiVpcDelete('${id}')">Delete</button></div></div></div>`;
+}
+async function uiVpcDelete(id) {
+  const v = vpcsCache.find(x => x.id === id); if (!v) return;
+  const res = await vpcDelete(v, `ui: vpc-delete ${v.id} [${v.name}]`);
+  closeModal();
+  if (vpcToast(res)) closeVpcSlideover();
+}
+
+// ---------- Terminal commands ----------
+function cmdVpcs({ args }) {
+  const q = (args[0] || '').toLowerCase();
+  const list = vpcsCache.filter(v => !q || `${v.id} ${v.name || ''} ${v.companyName || ''}`.toLowerCase().includes(q));
+  if (!list.length) return tWarn('No VPCs found.');
+  list.forEach(v => termLine([pad(v.id, 14), pad(v.name, 18), pad(v.companyName || '—', 22), pad(v.cidr, 17), pad(v.region, 15),
+    [v.enforce ? 'enforced' : 'open', v.enforce ? 't-ok' : 't-warn']]));
+}
+function cmdVpc({ args }) {
+  const r = resolveVpc(args[0]); if (r.error) return tErr(r.error);
+  const v = r.v;
+  termLine([['VPC       ', 't-mut'], `${v.name} (${v.id})`]);
+  termLine([['Company   ', 't-mut'], v.companyName || '—']);
+  termLine([['Region    ', 't-mut'], `${VPC_REGIONS[v.region] || ''} · ${v.region}`]);
+  termLine([['Range     ', 't-mut'], v.cidr]);
+  termLine([['Access    ', 't-mut'], [v.enforce ? 'enforced' : 'open', v.enforce ? 't-ok' : 't-warn']]);
+  const subs = v.subnets || [], rules = v.rules || [];
+  termLine([[`Subnets (${subs.length})`, 't-mut']]);
+  subs.forEach(s => termLine(['  ', pad(s.name, 20), s.cidr]));
+  termLine([[`Allow-list (${rules.length})`, 't-mut']]);
+  rules.forEach(x => termLine(['  ', pad(x.cidr, 20), [x.label || '', 't-dim']]));
+}
+const termVpcResult = (res) => res.error ? tErr(res.error) : tOk(res.ok);
+
+async function cmdVpcCreate({ args, line }) {
+  if (args.length < 3) return tErr('Usage: vpc-create <company> <name> <cidr> [region]');
+  const r = resolveCompany(args[0]); if (r.error) return tErr(r.error);
+  termVpcResult(await vpcCreate({ companyId: r.c.id, name: args[1], cidr: args[2], region: args[3] || VPC_DEFAULT_REGION }, line));
+}
+async function cmdVpcSubnet({ args, line }) {
+  if (args.length < 3) return tErr('Usage: vpc-subnet <vpc> <name> <cidr>');
+  const r = resolveVpc(args[0]); if (r.error) return tErr(r.error);
+  termVpcResult(await vpcAddSubnet(r.v, args[1], args[2], line));
+}
+async function cmdVpcSubnetRm({ args, line }) {
+  if (args.length < 2) return tErr('Usage: vpc-subnet-rm <vpc> <name>');
+  const r = resolveVpc(args[0]); if (r.error) return tErr(r.error);
+  termVpcResult(await vpcRemoveSubnet(r.v, args[1], line));
+}
+async function cmdVpcAllow({ args, line }) {
+  if (args.length < 2) return tErr('Usage: vpc-allow <vpc> <ip|cidr> [label…]');
+  const r = resolveVpc(args[0]); if (r.error) return tErr(r.error);
+  termVpcResult(await vpcAddRule(r.v, args[1], args.slice(2).join(' '), line));
+}
+async function cmdVpcRevoke({ args, line }) {
+  if (args.length < 2) return tErr('Usage: vpc-revoke <vpc> <ip|cidr>');
+  const r = resolveVpc(args[0]); if (r.error) return tErr(r.error);
+  termVpcResult(await vpcRemoveRule(r.v, args[1], line));
+}
+async function cmdVpcEnforce({ args, line }) {
+  const mode = (args[1] || '').toLowerCase();
+  if (!args[0] || !['on', 'off'].includes(mode)) return tErr('Usage: vpc-enforce <vpc> <on|off>');
+  const r = resolveVpc(args[0]); if (r.error) return tErr(r.error);
+  termVpcResult(await vpcSetEnforce(r.v, mode === 'on', line));
+}
+async function cmdVpcDelete({ args, flags, line }) {
+  const r = resolveVpc(args[0]); if (r.error) return tErr(r.error);
+  if (!flags.has('--yes')) {
+    return tWarn(`This permanently deletes ${r.v.name}, its subnets and allow-list.${r.v.enforce ? ` Enforcement is ON, so ${r.v.companyName}'s API will accept any address afterwards.` : ''} Re-run with --yes to confirm.`);
+  }
+  termVpcResult(await vpcDelete(r.v, line));
 }
 
 // ---------- Stats ----------
@@ -2178,7 +2817,7 @@ document.querySelectorAll('#appStatusFilterChips .chip').forEach(chip => {
 });
 
 function openApplicationDetail(id) {
-  openCompanyId = null;
+  openCompanyId = null; openVpcId = null;
   openApplicationId = id;
   renderApplicationSlideover();
 }
@@ -2240,7 +2879,7 @@ function closeApplicationSlideover() {
 }
 
 function openApproveModal(id) {
-  if (!requireWrite()) return;
+  if (!requireWrite('applications')) return;
   const a = applicationsCache.find(x => x.id === id);
   if (!a) return;
   approveDraft = { applicationId: id, plan: PLANS[a.requestedPlan] ? a.requestedPlan : 'starter' };
@@ -2293,7 +2932,7 @@ function selectApprovePlan(key) {
 }
 
 async function submitApproveApplication() {
-  if (!requireWrite()) return;
+  if (!requireWrite('applications')) return;
   const a = applicationsCache.find(x => x.id === approveDraft.applicationId);
   if (!a) { toast('Application not found.', true); return; }
 
@@ -2348,7 +2987,7 @@ async function submitApproveApplication() {
 }
 
 function openRejectModal(id) {
-  if (!requireWrite()) return;
+  if (!requireWrite('applications')) return;
   const a = applicationsCache.find(x => x.id === id);
   if (!a) return;
   const root = document.getElementById('modalRoot');
@@ -2374,7 +3013,7 @@ function openRejectModal(id) {
 }
 
 async function submitRejectApplication(id) {
-  if (!requireWrite()) return;
+  if (!requireWrite('applications')) return;
   const reason = document.getElementById('rejectReason').value.trim();
   try {
     await db.collection('applications').doc(id).update({
@@ -2416,7 +3055,7 @@ function closeModal() {
 }
 
 function openAddCompanyModal() {
-  if (!requireWrite()) return;
+  if (!requireWrite('onboard')) return;
   selectedPlanKey = 'starter';
   const root = document.getElementById('modalRoot');
   root.innerHTML = `
@@ -2467,7 +3106,7 @@ function selectPlan(key) {
 }
 
 async function submitNewCompany() {
-  if (!requireWrite()) return;
+  if (!requireWrite('onboard')) return;
   const name = document.getElementById('newCompanyName').value.trim();
   const email = document.getElementById('newCompanyEmail').value.trim();
   if (!name) { toast('Company name is required.', true); return; }
@@ -2535,7 +3174,7 @@ function copyApiKey(key) {
 
 // ---------- Slide-over: company detail ----------
 function openCompanyDetail(id) {
-  openApplicationId = null;
+  openApplicationId = null; openVpcId = null;
   openCompanyId = id;
   const c = companiesCache.find(x => x.id === id);
   quotaDraftBytes = c ? c.quotaBytes : null;
@@ -2664,7 +3303,7 @@ function onQuotaManual(gb) {
 }
 
 async function saveQuota(companyId) {
-  if (!requireWrite()) return;
+  if (!requireWrite('operate')) return;
   if (!quotaDraftBytes || quotaDraftBytes <= 0) { toast('Enter a valid quota.', true); return; }
   try {
     await db.collection('companies').doc(companyId).update({ quotaBytes: quotaDraftBytes });
@@ -2676,7 +3315,7 @@ async function saveQuota(companyId) {
 }
 
 async function toggleCompanyStatus(companyId, currentStatus) {
-  if (!requireWrite()) return;
+  if (!requireWrite('operate')) return;
   const next = currentStatus === 'active' ? 'suspended' : 'active';
   try {
     await db.collection('companies').doc(companyId).update({ status: next });
@@ -2688,7 +3327,7 @@ async function toggleCompanyStatus(companyId, currentStatus) {
 }
 
 async function regenerateApiKey(companyId, companyName) {
-  if (!requireWrite()) return;
+  if (!requireWrite('operate')) return;
   try {
     const key = 'sk_live_' + randomKeySuffix(32);
     const keyHash = await sha256Hex(key);
@@ -2706,7 +3345,7 @@ async function regenerateApiKey(companyId, companyName) {
 }
 
 function confirmDeleteCompany(companyId, companyName) {
-  if (!requireWrite()) return;
+  if (!requireWrite('destroy')) return;
   const root = document.getElementById('modalRoot');
   root.innerHTML = `
     <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
@@ -2727,7 +3366,7 @@ function confirmDeleteCompany(companyId, companyName) {
 }
 
 async function deleteCompany(companyId) {
-  if (!requireWrite()) return;
+  if (!requireWrite('destroy')) return;
   try {
     await db.collection('companies').doc(companyId).delete();
     closeModal();
@@ -2743,7 +3382,7 @@ async function deleteCompany(companyId) {
 const CLIENT_PORTAL_URL = "https://somethingmade.github.io/clients/";
 
 function showInviteLink(companyId, companyName) {
-  if (!requireWrite()) return;
+  if (!requireWrite('operate', 'onboard')) return;
   const link = `${CLIENT_PORTAL_URL}?invite=${companyId}`;
   const root = document.getElementById('modalRoot');
   root.innerHTML = `
@@ -2772,7 +3411,7 @@ function copyInviteLink(link) {
 }
 
 async function revokePortalAccess(companyId, companyName) {
-  if (!requireWrite()) return;
+  if (!requireWrite('operate')) return;
   try {
     await db.collection('companies').doc(companyId).update({
       authUid: null,
@@ -3077,11 +3716,10 @@ function openInviteStaffModal() {
           <div class="field">
             <label for="staffRole">Role</label>
             <select id="staffRole">
-              <option value="viewer">Viewer — read-only</option>
-              <option value="admin">Admin — manage companies and applications</option>
-              <option value="owner">Owner — everything, including team access</option>
+              ${Object.keys(ROLES).map(k => `<option value="${k}">${escapeHtml(ROLE_DESC[k])}</option>`).join('')}
             </select>
           </div>
+          <div class="field-hint">Outside its own area, every role is read-only.</div>
           <div class="field-hint">No email is sent. Tell them to open this console and use Continue with Google. Their access is created on first sign-in.</div>
         </div>
         <div class="modal-foot">
@@ -3194,6 +3832,16 @@ async function removeMember(uid) {
 // convenience; Firestore rules are what really enforce access.
 // ============================================================
 const TERM_RANK = { viewer: 1, admin: 2, owner: 3 };
+// A command is allowed if its role needs are met: commands with a `perm` need that permission,
+// owner commands need the Owner role, everything else is read-only and open to every employee.
+function termAllowed(cmd) {
+  if (!currentAdmin) return false;
+  if (cmd.perm) return can(cmd.perm);
+  return cmd.min === 'owner' ? isOwner() : true;
+}
+function termNeeds(cmd) {
+  return cmd.perm ? `the ${PERM_LABELS[cmd.perm]} permission` : `${ROLES[cmd.min]} access`;
+}
 const termState = { history: [], histIdx: 0, busy: false, welcomed: false, topTimer: null };
 
 function termEl(id) { return document.getElementById(id); }
@@ -3318,27 +3966,35 @@ const TERM_COMMANDS = {
   sites: { min: 'viewer', usage: 'sites [text]', desc: 'List hosted sites', run: cmdSites },
   site: { min: 'viewer', usage: 'site <address>', desc: 'Details for one hosted site', run: cmdSite },
   apps: { min: 'viewer', usage: 'apps [pending|approved|rejected|all]', desc: 'List signup applications', run: cmdApps },
-  quota: { min: 'admin', usage: 'quota <company> <size> [--force]', desc: 'Set a quota, e.g. quota acme 500GB', run: cmdQuota },
-  suspend: { min: 'admin', usage: 'suspend <company>', desc: 'Suspend a company', run: (c) => cmdSetStatus(c, 'suspended') },
-  resume: { min: 'admin', usage: 'resume <company>', desc: 'Reactivate a company', run: (c) => cmdSetStatus(c, 'active') },
-  'rotate-key': { min: 'admin', usage: 'rotate-key <company>', desc: 'Issue a new API key (old key stops working)', run: cmdRotateKey },
-  approve: { min: 'admin', usage: 'approve <application> [plan] [size] --verified', desc: 'Approve an application and onboard it', run: cmdApprove },
-  reject: { min: 'admin', usage: 'reject <application> [reason…]', desc: 'Reject an application', run: cmdReject },
+  vpcs: { min: 'viewer', usage: 'vpcs [text]', desc: 'List VPCs', run: cmdVpcs },
+  vpc: { min: 'viewer', usage: 'vpc <vpc>', desc: 'Details for one VPC (name or id)', run: cmdVpc },
+  'vpc-create': { min: 'admin', perm: 'network', usage: 'vpc-create <company> <name> <cidr> [region]', desc: 'Create a VPC, e.g. vpc-create acme prod 10.20.0.0/16', run: cmdVpcCreate },
+  'vpc-subnet': { min: 'admin', perm: 'network', usage: 'vpc-subnet <vpc> <name> <cidr>', desc: 'Add a subnet to a VPC', run: cmdVpcSubnet },
+  'vpc-subnet-rm': { min: 'admin', perm: 'network', usage: 'vpc-subnet-rm <vpc> <name>', desc: 'Remove a subnet', run: cmdVpcSubnetRm },
+  'vpc-allow': { min: 'admin', perm: 'network', usage: 'vpc-allow <vpc> <ip|cidr> [label…]', desc: 'Allow an IP or range through the VPC', run: cmdVpcAllow },
+  'vpc-revoke': { min: 'admin', perm: 'network', usage: 'vpc-revoke <vpc> <ip|cidr>', desc: 'Remove an allowed IP or range', run: cmdVpcRevoke },
+  'vpc-enforce': { min: 'admin', perm: 'network', usage: 'vpc-enforce <vpc> <on|off>', desc: "Restrict the company's API to the allow-list", run: cmdVpcEnforce },
+  'vpc-delete': { min: 'admin', perm: 'network', usage: 'vpc-delete <vpc> --yes', desc: 'Delete a VPC', run: cmdVpcDelete },
+  quota: { min: 'admin', perm: 'operate', usage: 'quota <company> <size> [--force]', desc: 'Set a quota, e.g. quota acme 500GB', run: cmdQuota },
+  suspend: { min: 'admin', perm: 'operate', usage: 'suspend <company>', desc: 'Suspend a company', run: (c) => cmdSetStatus(c, 'suspended') },
+  resume: { min: 'admin', perm: 'operate', usage: 'resume <company>', desc: 'Reactivate a company', run: (c) => cmdSetStatus(c, 'active') },
+  'rotate-key': { min: 'admin', perm: 'operate', usage: 'rotate-key <company>', desc: 'Issue a new API key (old key stops working)', run: cmdRotateKey },
+  approve: { min: 'admin', perm: 'applications', usage: 'approve <application> [plan] [size] --verified', desc: 'Approve an application and onboard it', run: cmdApprove },
+  reject: { min: 'admin', perm: 'applications', usage: 'reject <application> [reason…]', desc: 'Reject an application', run: cmdReject },
   team: { min: 'owner', usage: 'team', desc: 'List staff and pending invites', run: cmdTeam },
-  invite: { min: 'owner', usage: 'invite <email> <viewer|admin|owner>', desc: 'Invite an employee', run: cmdInvite },
-  role: { min: 'owner', usage: 'role <email> <viewer|admin|owner>', desc: "Change an employee's role", run: cmdRole },
+  invite: { min: 'owner', usage: 'invite <email> <role>', desc: 'Invite an employee', run: cmdInvite },
+  role: { min: 'owner', usage: 'role <email> <role>', desc: "Change an employee's role", run: cmdRole },
   remove: { min: 'owner', usage: 'remove <email> --yes', desc: "Remove an employee's access", run: cmdRemove },
   'delete-company': { min: 'owner', usage: 'delete-company <company> --yes', desc: 'Permanently delete a company record', run: cmdDeleteCompany },
   audit: { min: 'owner', usage: 'audit [count]', desc: 'Show recent audit log entries', run: cmdAudit }
 };
 
 function cmdHelp() {
-  const rank = TERM_RANK[currentAdmin.role];
   tOut('Commands available to you:', 't-mut');
-  Object.entries(TERM_COMMANDS).filter(([, c]) => TERM_RANK[c.min] <= rank).forEach(([, c]) => {
+  Object.entries(TERM_COMMANDS).filter(([, c]) => termAllowed(c)).forEach(([, c]) => {
     termLine([[pad(c.usage, 52), 't-acc'], [c.desc, 't-mut']]);
   });
-  if (rank < 3) tDim('Commands needing a higher role are hidden.');
+  if (!isOwner()) tDim('Commands outside your role are hidden.');
   tDim('Company names can be partial. Quote names with spaces: quota "Acme Ltd" 1TB');
 }
 
@@ -3535,8 +4191,8 @@ function cmdTeam() {
 async function cmdInvite({ args, line }) {
   const email = (args[0] || '').toLowerCase(), role = (args[1] || '').toLowerCase();
   const ok = /^[^\s@'"<>\\\/]+@[^\s@'"<>\\\/]+\.[^\s@'"<>\\\/]+$/.test(email);
-  if (!ok) return tErr('Usage: invite <email> <viewer|admin|owner>');
-  if (!ROLES[role]) return tErr('Role must be viewer, admin or owner.');
+  if (!ok) return tErr('Usage: invite <email> <role>');
+  if (!ROLES[role]) return tErr('Role must be one of: ' + Object.keys(ROLES).join(', ') + '.');
   if (STAFF_EMAIL_DOMAIN && !email.endsWith('@' + STAFF_EMAIL_DOMAIN)) return tErr(`Only @${STAFF_EMAIL_DOMAIN} addresses can be invited.`);
   if (adminsCache.some(a => (a.email || '').toLowerCase() === email)) return tErr('That person already has access.');
   if (!(await termAudit('invite', email, line))) return;
@@ -3554,7 +4210,7 @@ const termOwnerCount = () => adminsCache.filter(a => normalizeRole(a.role) === '
 async function cmdRole({ args, line }) {
   const m = findMember(args[0]); const role = (args[1] || '').toLowerCase();
   if (!m) return tErr('No staff member with that email. Run: team');
-  if (!ROLES[role]) return tErr('Role must be viewer, admin or owner.');
+  if (!ROLES[role]) return tErr('Role must be one of: ' + Object.keys(ROLES).join(', ') + '.');
   if (m.id === currentAdmin.uid) return tErr("You can't change your own role.");
   if (normalizeRole(m.role) === 'owner' && role !== 'owner' && termOwnerCount() <= 1) return tErr('There must be at least one owner.');
   if (!(await termAudit('role', m.email, line))) return;
@@ -3608,8 +4264,8 @@ async function termRun(rawLine) {
   const args = tokens.slice(1).filter(t => !t.startsWith('--'));
   const cmd = TERM_COMMANDS[name];
   if (!cmd) { tErr(`command not found: ${name}. Type 'help'.`); return; }
-  if (TERM_RANK[currentAdmin.role] < TERM_RANK[cmd.min]) {
-    tErr(`permission denied: '${name}' needs ${ROLES[cmd.min]} access. You are ${ROLES[currentAdmin.role]}.`);
+  if (!termAllowed(cmd)) {
+    tErr(`permission denied: '${name}' needs ${termNeeds(cmd)}. You are ${ROLES[currentAdmin.role]}.`);
     return;
   }
   termState.busy = true;
@@ -3628,16 +4284,16 @@ function termComplete(input) {
   const val = input.value;
   const endsSpace = /\s$/.test(val);
   const tokens = termTokenize(val);
-  const rank = TERM_RANK[currentAdmin?.role] || 0;
   if (tokens.length === 0 || (tokens.length === 1 && !endsSpace)) {
     const prefix = (tokens[0] || '').toLowerCase();
-    const hits = Object.keys(TERM_COMMANDS).filter(k => TERM_RANK[TERM_COMMANDS[k].min] <= rank && k.startsWith(prefix));
+    const hits = Object.keys(TERM_COMMANDS).filter(k => termAllowed(TERM_COMMANDS[k]) && k.startsWith(prefix));
     if (hits.length === 1) input.value = hits[0] + ' ';
     else if (hits.length > 1) tDim(hits.join('   '));
     return;
   }
   const cmd = TERM_COMMANDS[tokens[0].toLowerCase()];
   if (!cmd || !/<?(company|name)/.test(cmd.usage)) return;
+  if (/^vpc/i.test(tokens[0]) && tokens[0].toLowerCase() !== 'vpc-create') return;
   const prefix = endsSpace ? '' : tokens[tokens.length - 1].toLowerCase();
   const hits = companiesCache.filter(c => (c.name || '').toLowerCase().startsWith(prefix));
   if (hits.length === 1) {
